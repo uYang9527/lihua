@@ -1,0 +1,481 @@
+# 03 接口契约
+
+> 契约版本：**v0.9.0-draft**（机器可读文件：[openapi.yaml](./openapi.yaml)）
+> 冻结条件：原型设计师确认页面范围与字段后，由架构师发布 v1.0.0 并通知前后端；冻结后新增走「只增不改」，破坏性变更走第 11 节流程。
+> 适用端：`lihua-web`（管理端）。移动端 `/app/**` 不在本期范围，前缀保留但不实现。
+
+## 1. 传输与通用约定
+
+| 项 | 约定 |
+| --- | --- |
+| Base URL | `http://{host}:8085/api/v1`；开发期前端 `/api/v1` 由 Vite 代理直转，不做 rewrite |
+| 协议 | HTTP/1.1 + HTTPS（生产由 nginx 终结）；WebSocket `/ws` |
+| Content-Type | 请求 `application/json;charset=UTF-8`；上传 `multipart/form-data`；下载返回二进制流 |
+| 字段命名 | JSON 一律 `camelCase`；数据库 `snake_case`，由 MyBatis-Plus 映射 |
+| 主键 | 统一 `string`（雪花 ID 19 位，禁止按 number 处理） |
+| 时间 | ISO-8601 带时区偏移，如 `2026-12-27T22:10:00+08:00`；仅日期用 `yyyy-MM-dd` |
+| 状态 | `tinyint`：`0` 正常 / `1` 停用；不再使用 `'0'/'1'` 字符串 |
+| 布尔 | 原生 `true/false`；不再使用 `'1'/'0'` |
+| 空值 | 空集合返回 `[]`，不返回 `null`；无数据对象返回 `null` |
+| 编码 | UTF-8；响应头 `Content-Type` 带 charset；下载文件名用 RFC 5987 `filename*=UTF-8''...` |
+| 幂等 | 写端点支持可选 `Idempotency-Key`（同 key 10 分钟内重复请求返回首次结果）；后端另有 5 秒防重提交兜底 |
+| 请求头 | `Authorization: Bearer <token>`、`X-Client-Type: web`（缺省 `web`）、`X-Trace-Id`（可选，服务端生成并回写响应头） |
+
+统一响应体：
+
+```json
+{
+  "code": 200,
+  "msg": "成功",
+  "data": {},
+  "traceId": "7f3c1a9e2b4d4e10"
+}
+```
+
+- `code`：见第 4 节；与 HTTP 状态码同源（业务语义码 `1xxx` 除外，见 4.2）。
+- `msg`：面向用户的中文提示，前端可直接展示；技术细节只进日志。
+- `traceId`：贯穿日志与响应，用于报障定位。
+- 分页数据形如：
+
+```json
+{
+  "code": 200,
+  "msg": "成功",
+  "data": {
+    "records": [],
+    "total": 0,
+    "pageNum": 1,
+    "pageSize": 10,
+    "pages": 0
+  },
+  "traceId": "7f3c1a9e2b4d4e10"
+}
+```
+
+## 2. 鉴权与会话
+
+### 2.1 登录
+
+`POST /auth/login`（免登录，限流 5 次/分钟/IP）
+
+```json
+{
+  "username": "admin",
+  "password": "123456",
+  "captchaId": "c-8f2a",
+  "captchaVerification": "track-json"
+}
+```
+
+- `captchaId` / `captchaVerification` 仅在系统设置开启验证码时必填。
+- 成功返回：
+
+```json
+{
+  "code": 200,
+  "msg": "成功",
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiJ9...",
+    "expiresIn": 3600,
+    "mustChangePassword": false
+  },
+  "traceId": "7f3c1a9e2b4d4e10"
+}
+```
+
+- 失败：`1001` 用户名或密码错误、`1002` 账号锁定、`1003` 账号停用、`1005` 验证码错误。
+- 登录成功后前端必须调用 `GET /profile` 获取路由与权限，不得把权限写死在前端。
+
+### 2.2 携带与续期
+
+- 所有受保护端点要求 `Authorization: Bearer <token>`。
+- token 有效期 1h；剩余有效期 < 15m 时，任意成功响应会在响应头返回：
+  - `X-New-Token: <新 token>`
+  - `X-Token-Expires-In: 3600`
+- 前端拦截器发现 `X-New-Token` 即替换本地 token，无需额外请求。
+- token 携带 `jti`（会话标识）与 `pv`（权限版本）；服务端校验 Redis 会话存在，`pv` 落后则重新装配权限。
+
+### 2.3 登出、强退、一次性令牌
+
+| 端点 | 说明 |
+| --- | --- |
+| `POST /auth/logout` | 删除当前 `jti` 会话并记登录日志；幂等，已失效 token 调用同样返回 200 |
+| 强退（管理员） | 由 `DELETE /monitor/logged-users` 触发；被强退端收到 WS `FORCE_LOGOUT` |
+| `GET /auth/once-token` | 返回 60 秒有效的一次性令牌，用于重置密码、删除角色等高风险操作，放在 `X-Once-Token` 头 |
+| `POST /auth/reload` | 重新装配当前会话（权限变更后前端「数据更新」按钮调用） |
+
+### 2.4 匿名白名单
+
+`/auth/login`、`/auth/register`、`/auth/captcha*`、`/open/**`、`/actuator/health`、`/v3/api-docs/**`、`/swagger-ui/**`、`/ws`。其余一律要求认证；匿名端点新增必须在 `SecurityConfig` 显式登记，禁止用通配符放宽。
+
+## 3. 请求约定（分页、查询、校验）
+
+- 分页请求放在 **POST body**（便于传复合筛选），字段 `pageNum`（默认 1，上限 9999）、`pageSize`（默认 10，上限 100）。
+- 列表类小数据（树、选项）用 GET，不返回分页结构。
+- 排序固定：`sort asc, create_time desc`（或业务定义），**不接受前端任意排序字段**，避免 SQL 注入与索引失效。
+- 校验分组：`CreateGroup` / `UpdateGroup` / `QueryGroup`；新增不校验 id，更新必校验 id。
+- 字段级错误返回 400，`data.errors` 为 `[{field, message}]`，前端定位到表单项。
+
+## 4. 响应码与错误模型
+
+### 4.1 通用码（与 HTTP 状态码一致）
+
+| code | HTTP | 语义 | 前端处理 |
+| --- | --- | --- | --- |
+| 200 | 200 | 成功 | 取 `data` |
+| 400 | 400 | 参数/校验失败 | 展示 `msg`，有 `errors` 时定位字段 |
+| 401 | 401 | 未认证 / 登录过期 / token 无效 | 清理登录态，跳登录页（并发请求只执行一次） |
+| 403 | 403 | 权限不足 | 提示无权限，不跳转 |
+| 404 | 404 | 资源不存在 | 提示 |
+| 405 | 405 | 方法不允许 | 提示（属开发期错误） |
+| 409 | 409 | 资源冲突（唯一键、状态机不允许） | 提示 `msg` |
+| 429 | 429 | 触发限流 | 按 `Retry-After` 秒数倒计时后重试 |
+| 451 | 451 | IP 不在允许范围 | 跳「访问受限」页 |
+| 500 | 500 | 未预期异常 | 提示 + 展示 traceId |
+| 503 | 503 | 依赖不可用（Redis/DB/对象存储） | 提示稍后重试 |
+
+> 与旧系统差异：旧系统所有错误一律 HTTP 200。新系统状态码与 `code` 同源，前端**必须**同时处理成功与错误两个分支，统一走 `normalizeError()`。
+
+### 4.2 业务语义码（`1xxx`，HTTP 按其类别映射）
+
+| code | HTTP | 语义 | 使用场景 |
+| --- | --- | --- | --- |
+| 1001 | 401 | 用户名或密码错误 | 登录 |
+| 1002 | 401 | 账号已锁定 | 登录（连续失败） |
+| 1003 | 401 | 账号已停用 | 登录 |
+| 1004 | 401 | 密码已过期，需修改 | 登录（定期改密开启） |
+| 1005 | 400 | 验证码错误或已过期 | 登录/注册 |
+| 1006 | 409 | 用户名已存在 | 新增用户/注册 |
+| 1007 | 409 | 邮箱已存在 | 新增用户 |
+| 1008 | 409 | 手机号已存在 | 新增用户 |
+| 1009 | 400 | 原密码错误 | 修改密码 |
+| 1010 | 409 | 角色编码已存在 | 角色保存 |
+| 1011 | 409 | 部门编码已存在 | 部门保存 |
+| 1012 | 409 | 岗位编码已存在 | 岗位保存 |
+| 1013 | 409 | 字典编码已存在 | 字典类型保存 |
+| 1014 | 409 | 存在子节点，不能删除 | 部门/菜单删除 |
+| 1015 | 409 | 数据已被引用，不能删除 | 角色/岗位/字典删除 |
+| 1016 | 409 | 当前状态不允许该操作 | 公告发布/撤回、版本发布 |
+| 1017 | 404 | 附件不存在或已失效 | 下载/预览 |
+| 1018 | 403 | 下载链接已过期或签名无效 | 附件下载 |
+| 1019 | 400 | 任务处理器不存在 | 定时任务保存/手动执行 |
+| 1020 | 409 | 任务正在执行 | 手动触发 |
+| 1021 | 403 | 一次性令牌无效或已使用 | 高风险操作 |
+
+- 错误码只增不改；新增需在 `openapi.yaml` 的 `x-error-codes` 与本节同步，并通知前端。
+- 后端禁止把异常堆栈、SQL、表名放进 `msg`。
+
+## 5. 权限标识规范
+
+格式：`{domain}:{resource}:{action}`，全小写，Kebab 用于多词动作（`force-logout`、`reset-password`）。
+
+- `domain`：`system`（平台业务）、`monitor`（监控运维）。
+- `action` 词表固定：`read`、`create`、`update`、`delete`、`export`、`import`、`upload`、`assign`、`assign-menu`、`assign-user`、`reset-password`、`force-logout`、`publish`、`revoke`、`run`、`reload`。
+- 权限标识存在 `sys_menu.perms`（`menu_type=button`），角色勾选菜单时一并授权；`super_admin` 角色装配全量权限，代码不写角色特判。
+- 前端 `v-perm` 与后端 `@PreAuthorize` **必须使用同一字符串**；新增端点未挂权限标识视为缺陷。
+
+### 5.1 权限清单
+
+| 域 | 权限标识 | 说明 |
+| --- | --- | --- |
+| 用户 | `system:user:read` | 列表/详情/选项 |
+| | `system:user:create` | 新增 |
+| | `system:user:update` | 编辑/改状态 |
+| | `system:user:delete` | 删除 |
+| | `system:user:reset-password` | 重置密码 |
+| | `system:user:import` / `system:user:export` | 导入/导出 |
+| 角色 | `system:role:read` / `create` / `update` / `delete` | CRUD |
+| | `system:role:assign-menu` | 分配菜单权限 |
+| | `system:role:assign-user` | 授权用户 |
+| 菜单 | `system:menu:read` / `create` / `update` / `delete` | 菜单与按钮权限维护 |
+| 部门 | `system:dept:read` / `create` / `update` / `delete` / `export` | |
+| 岗位 | `system:post:read` / `create` / `update` / `delete` / `export` | |
+| 字典 | `system:dict:read` / `create` / `update` / `delete` / `reload` | 类型与数据共用 |
+| 公告 | `system:notice:read` / `create` / `update` / `delete` / `publish` / `revoke` | |
+| 附件 | `system:attachment:read` / `upload` / `delete` | 业务组件上传需 `upload` |
+| 日志 | `system:log:read` / `delete` / `export` | 操作日志与登录日志共用 |
+| 设置 | `system:setting:read` / `update` | |
+| 版本 | `system:app-version:read` / `create` / `update` / `delete` / `publish` | P1 可选 |
+| 在线用户 | `monitor:logged-user:read` / `monitor:logged-user:force-logout` | |
+| 缓存 | `monitor:cache:read` / `monitor:cache:delete` | |
+| 服务 | `monitor:server:read` | |
+| 任务 | `monitor:job:read` / `create` / `update` / `delete` / `run` | |
+
+说明：字典数据读取、当前用户信息、个人中心、多标签、通知收件箱不需要权限标识（登录即可）。
+
+## 6. 端点清单
+
+> 「旧端点」列为参考仓实际路径，用于对照与迁移评估；新系统不保留旧路径。
+> 权限列写「登录」表示仅需认证。
+
+### 6.1 认证与个人中心
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| POST | `/auth/login` | 免登录 | 登录 | `POST system/auth/login` |
+| POST | `/auth/logout` | 登录 | 登出 | `POST /logout` |
+| POST | `/auth/register` | 免登录 | 自助注册（开关控制） | `POST system/auth/register` |
+| POST | `/auth/captcha` | 免登录 | 生成验证码 | `POST captcha/get` |
+| GET | `/auth/captcha/options` | 免登录 | 验证码类型选项 | `GET captcha/type/options` |
+| GET | `/auth/once-token` | 登录 | 一次性令牌 | `GET system/auth/onceToken` |
+| POST | `/auth/reload` | 登录 | 重新装配会话 | `POST system/auth/reloadData` |
+| GET | `/profile` | 登录 | 用户信息 + 角色 + 权限 + 路由 + 部门 + 岗位 + 多标签 + 权限版本 | `GET system/profile/info` |
+| GET | `/profile/check` | 登录 | 登录后检查项（密码过期等） | `GET system/profile/postLoginCheck` |
+| PUT | `/profile/basics` | 登录 | 修改昵称/头像/性别/邮箱/手机 | `POST system/profile/basics` |
+| PUT | `/profile/password` | 登录 | 修改密码 | `POST system/profile/password` |
+| PUT | `/profile/theme` | 登录 | 保存主题配置 | `POST system/profile/theme` |
+| PUT | `/profile/default-dept/{deptId}` | 登录 | 设置默认部门 | `POST system/profile/default/{id}` |
+| PUT | `/system/view-tabs/{menuId}` | 登录 | 固定/收藏标签 | `POST system/viewTab` |
+
+### 6.2 用户
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| POST | `/system/users/page` | `system:user:read` | 分页 | `POST system/user/page` |
+| GET | `/system/users/{id}` | `system:user:read` | 详情（含部门/角色/岗位） | `GET system/user/{id}` |
+| POST | `/system/users` | `system:user:create` | 新增 | `POST system/user` |
+| PUT | `/system/users/{id}` | `system:user:update` | 编辑 | `POST system/user` |
+| DELETE | `/system/users` | `system:user:delete` | 批量删除（body 为 id 数组） | `DELETE system/user` |
+| PUT | `/system/users/{id}/status` | `system:user:update` | 启停（body `{status}`） | `PUT system/user/status/{id}/{status}` |
+| POST | `/system/users/{id}/password/reset` | `system:user:reset-password` | 重置密码 | `POST system/user/resetPassword` |
+| GET | `/open/users/availability` | 免登录（限流） | 用户名/邮箱/手机唯一性校验 | `GET system/user/checkUserName/**` |
+| GET | `/system/users/options` | `system:user:read` | 按部门取用户选项 | `GET system/user/option/{deptId}` |
+| POST | `/system/users/options` | `system:user:read` | 按 id 集合取用户选项 | `POST system/user/option` |
+| POST | `/system/users/export` | `system:user:export` | 导出 Excel | `POST system/user/export` |
+| GET | `/system/users/import-template` | `system:user:import` | 导入模板 | `GET system/user/exportTemplate` |
+| POST | `/system/users/import` | `system:user:import` | 导入 Excel | `POST system/user/import` |
+
+### 6.3 角色
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| POST | `/system/roles/page` | `system:role:read` | 分页 | `POST system/role/page` |
+| GET | `/system/roles/{id}` | `system:role:read` | 详情（含菜单 id） | `GET system/role/{id}` |
+| POST | `/system/roles` | `system:role:create` | 新增 | `POST system/role` |
+| PUT | `/system/roles/{id}` | `system:role:update` | 编辑 | `POST system/role` |
+| DELETE | `/system/roles` | `system:role:delete` | 批量删除 | `DELETE system/role` |
+| PUT | `/system/roles/{id}/status` | `system:role:update` | 启停 | `PUT system/role/status/{id}/{status}` |
+| GET | `/system/roles/options` | `system:role:read` | 角色选项（`includeDisabled`） | `GET system/role/option` |
+| GET | `/system/roles/{id}/menus` | `system:role:read` | 已授权菜单 id | — |
+| PUT | `/system/roles/{id}/menus` | `system:role:assign-menu` | 覆盖式授权菜单 | 保存角色时携带 |
+| POST | `/system/roles/{id}/users/page` | `system:role:assign-user` | 用户授权分页（含授权标记） | `POST system/role/user/{roleId}/page` |
+| POST | `/system/roles/{id}/users` | `system:role:assign-user` | 批量授权 | `POST system/role/user/{roleId}` |
+| DELETE | `/system/roles/{id}/users` | `system:role:assign-user` | 批量取消授权 | `DELETE system/role/user/{roleId}` |
+
+### 6.4 菜单与按钮权限
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| GET | `/system/menus/tree` | `system:menu:read` | 菜单树（可按名称/状态过滤） | `POST system/menu/list` |
+| GET | `/system/menus/{id}` | `system:menu:read` | 详情 | `GET system/menu/{id}` |
+| POST | `/system/menus` | `system:menu:create` | 新增（类型 directory/page/button/link） | `POST system/menu/{menuType}` |
+| PUT | `/system/menus/{id}` | `system:menu:update` | 编辑 | 同上 |
+| DELETE | `/system/menus` | `system:menu:delete` | 批量删除 | `DELETE system/menu` |
+| PUT | `/system/menus/status` | `system:menu:update` | 批量启停（body `{ids,status}`） | `PUT system/menu/status/{status}` |
+| GET | `/system/menus/options` | `system:menu:read` | 全量树选项 | `GET system/menu/option` |
+
+### 6.5 部门与岗位
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| GET | `/system/depts/tree` | `system:dept:read` | 部门树 | `POST system/dept/list` |
+| GET | `/system/depts/{id}` | `system:dept:read` | 详情 | `GET system/dept/{id}` |
+| POST | `/system/depts` | `system:dept:create` | 新增 | `POST system/dept` |
+| PUT | `/system/depts/{id}` | `system:dept:update` | 编辑 | `POST system/dept` |
+| DELETE | `/system/depts` | `system:dept:delete` | 批量删除 | `DELETE system/dept` |
+| PUT | `/system/depts/{id}/status` | `system:dept:update` | 启停 | `PUT system/dept/status/{id}/{status}` |
+| GET | `/system/depts/options` | `system:dept:read` | 部门选项 | `GET system/dept/option` |
+| POST | `/system/depts/export` | `system:dept:export` | 导出 | `POST system/dept/export` |
+| POST | `/system/posts/page` | `system:post:read` | 岗位分页 | `POST system/post/page` |
+| GET | `/system/posts/{id}` | `system:post:read` | 详情 | `GET system/post/{id}` |
+| POST | `/system/posts` | `system:post:create` | 新增 | `POST system/post` |
+| PUT | `/system/posts/{id}` | `system:post:update` | 编辑 | `POST system/post` |
+| DELETE | `/system/posts` | `system:post:delete` | 批量删除 | `DELETE system/post` |
+| PUT | `/system/posts/{id}/status` | `system:post:update` | 启停 | `PUT system/post/status/{id}/{status}` |
+| POST | `/system/posts/options` | `system:post:read` | 按部门批量取岗位（body deptIds） | `POST system/post/option` |
+| POST | `/system/posts/export` | `system:post:export` | 导出 | `POST system/post/export` |
+
+### 6.6 字典
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| POST | `/system/dict-types/page` | `system:dict:read` | 类型分页 | `POST system/dictType/page` |
+| GET | `/system/dict-types/{id}` | `system:dict:read` | 类型详情 | `GET system/dictType/{id}` |
+| POST | `/system/dict-types` | `system:dict:create` | 新增类型 | `POST system/dictType` |
+| PUT | `/system/dict-types/{id}` | `system:dict:update` | 编辑类型 | `POST system/dictType` |
+| DELETE | `/system/dict-types` | `system:dict:delete` | 删除类型 | `DELETE system/dictType` |
+| PUT | `/system/dict-types/{id}/status` | `system:dict:update` | 启停 | `PUT system/dictType/status/{id}/{status}` |
+| POST | `/system/dict-types/cache/reload` | `system:dict:reload` | 刷新字典缓存 | `POST system/dictType/reload/cache` |
+| GET | `/system/dict-data?dictTypeCode=` | 登录 | 按类型取数据（公共读） | `POST system/dictData/list` |
+| POST | `/system/dict-data/options` | 登录 | 按类型编码批量取选项（body codes） | `POST system/dictData/option` |
+| POST | `/system/dict-data` | `system:dict:create` | 新增数据 | `POST system/dictData` |
+| PUT | `/system/dict-data/{id}` | `system:dict:update` | 编辑数据 | 同上 |
+| DELETE | `/system/dict-data` | `system:dict:delete` | 批量删除 | `DELETE system/dictData` |
+
+### 6.7 通知公告
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| POST | `/system/notices/page` | `system:notice:read` | 管理分页 | `POST system/notice/page` |
+| GET | `/system/notices/{id}` | `system:notice:read` | 详情（编辑态） | `GET system/notice/{id}` |
+| GET | `/system/notices/{id}/preview` | `system:notice:read` | 管理端预览（不限状态） | `GET system/notice/managePreview/{id}` |
+| POST | `/system/notices` | `system:notice:create` | 新增草稿 | `POST system/notice` |
+| PUT | `/system/notices/{id}` | `system:notice:update` | 编辑 | `POST system/notice` |
+| DELETE | `/system/notices` | `system:notice:delete` | 批量删除 | `DELETE system/notice` |
+| POST | `/system/notices/{id}/publish` | `system:notice:publish` | 发布 | `POST system/notice/release/{id}` |
+| POST | `/system/notices/{id}/revoke` | `system:notice:revoke` | 撤回 | `POST system/notice/revoke/{id}` |
+| POST | `/system/notices/{id}/readers/page` | `system:notice:read` | 已读/未读用户分页 | `POST system/notice/readInfo` |
+| POST | `/system/inbox/notices/page` | 登录 | 我的通知分页 | `POST system/notice/list` |
+| GET | `/system/inbox/notices/{id}` | 登录 | 已发布公告详情 | `GET system/notice/preview/{id}` |
+| GET | `/system/inbox/notices/unread-count` | 登录 | 未读数 | `GET system/notice/unread/count` |
+| PUT | `/system/inbox/notices/{id}/read` | 登录 | 标记已读 | `POST system/notice/read/{id}` |
+| PUT | `/system/inbox/notices/{id}/star` | 登录 | 星标/取消 | `POST system/notice/star/{id}/{star}` |
+
+### 6.8 附件
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| POST | `/system/attachments/page` | `system:attachment:read` | 附件分页 | `POST system/attachment/page` |
+| GET | `/system/attachments/{id}` | `system:attachment:read` | 详情 | `GET system/attachment/{id}` |
+| GET | `/system/attachments/{id}/url` | 登录 | 取签名下载链接（`expireSeconds`） | `GET system/attachment/url/{id}` |
+| DELETE | `/system/attachments` | `system:attachment:delete` | 逻辑删除 | `DELETE system/attachment` |
+| DELETE | `/system/attachments/{id}/force` | `system:attachment:delete` | 物理删除 | `DELETE system/attachment/force/{id}` |
+| POST | `/system/attachments/upload` | `system:attachment:upload` | 单请求上传 | `POST system/attachment/storage/upload` |
+| POST | `/system/attachments/fast-upload` | `system:attachment:upload` | 秒传（声明 md5/大小） | `POST .../storage/fast/upload` |
+| POST | `/system/attachments/chunks` | `system:attachment:upload` | 创建分片会话 | `POST .../storage/chunk/start` |
+| GET | `/system/attachments/chunks/{uploadId}/index` | `system:attachment:upload` | 已上传分片索引 | `GET .../chunk/uploadedIndex/{uploadId}` |
+| POST | `/system/attachments/chunks/{uploadId}/{index}` | `system:attachment:upload` | 上传分片 | `POST .../chunk/upload/{uploadId}/{index}` |
+| POST | `/system/attachments/chunks/merge` | `system:attachment:upload` | 合并（`uploadId`、`total`） | `POST .../chunk/merge/{total}` |
+| POST | `/system/attachments/info` | 登录 | 按 id 批量回显 | `POST .../storage/info` |
+| DELETE | `/system/attachments/business` | 登录 | 业务解绑删除 | `DELETE .../storage/business` |
+| GET | `/open/attachments/download` | 免登录签名 | `key=` 私密验签 / `path=` 公开校验 | `GET system/attachment/storage/download` |
+
+### 6.9 日志与设置
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| POST | `/system/logs/operate/page` | `system:log:read` | 操作日志分页 | `POST system/log/operate/page` |
+| GET | `/system/logs/operate/{id}` | `system:log:read` | 详情 | `GET system/log/operate/{id}` |
+| DELETE | `/system/logs/operate` | `system:log:delete` | 批量删除 | `DELETE system/log/operate` |
+| DELETE | `/system/logs/operate/all` | `system:log:delete` | 清空 | `DELETE system/log/operate/clear` |
+| POST | `/system/logs/operate/export` | `system:log:export` | 导出 | `POST system/log/operate/export` |
+| POST | `/system/logs/login/page` | `system:log:read` | 登录日志分页 | `POST system/log/login/page` |
+| GET | `/system/logs/login/{id}` | `system:log:read` | 详情 | `GET system/log/login/{id}` |
+| DELETE | `/system/logs/login` | `system:log:delete` | 批量删除 | `DELETE system/log/login` |
+| DELETE | `/system/logs/login/all` | `system:log:delete` | 清空 | `DELETE system/log/login/clear` |
+| POST | `/system/logs/login/export` | `system:log:export` | 导出 | `POST system/log/login/export` |
+| GET | `/system/logs/login/by-session/{cacheKey}` | `system:log:read` | 按会话查登录日志 | `GET system/log/login/cacheKey/{cacheKey}` |
+| GET | `/system/logs/types` | `system:log:read` | 日志类型选项 | `GET system/log/option` |
+| GET | `/system/settings/{key}` | `system:setting:read` | 按 key 取配置 | `GET system/setting/{key}` |
+| PUT | `/system/settings/{key}` | `system:setting:update` | 保存配置（body 为 JSON） | `POST system/setting` |
+| GET | `/system/settings/default-password` | `system:user:create` | 默认密码（新增用户提示用） | `GET system/setting/defaultPassword` |
+| GET | `/open/settings` | 免登录 | 公开开关：验证码/注册/灰度 | `GET system/setting/base/**` |
+
+### 6.10 监控与定时任务
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| GET | `/monitor/logged-users` | `monitor:logged-user:read` | 在线用户 | `GET monitor/loggedUser` |
+| DELETE | `/monitor/logged-users` | `monitor:logged-user:force-logout` | 强退（body cacheKeys） | `DELETE monitor/loggedUser` |
+| GET | `/monitor/cache/memory` | `monitor:cache:read` | Redis 内存 | `GET monitor/cache/memory` |
+| GET | `/monitor/cache/groups` | `monitor:cache:read` | 缓存分组 | `GET monitor/cache/group` |
+| GET | `/monitor/cache/keys?prefix=` | `monitor:cache:read` | 前缀下 key 列表 | `GET monitor/cache/prefix/{prefix}` |
+| POST | `/monitor/cache/key` | `monitor:cache:read` | key 详情 | `POST monitor/cache/info` |
+| DELETE | `/monitor/cache/key` | `monitor:cache:delete` | 删除 key | `DELETE monitor/cache/key` |
+| GET | `/monitor/server` | `monitor:server:read` | 服务器/JVM/磁盘 | `GET monitor/server` |
+| POST | `/monitor/jobs/page` | `monitor:job:read` | 任务分页 | 旧系统外链 Snail Job |
+| GET | `/monitor/jobs/{id}` | `monitor:job:read` | 任务详情 | — |
+| POST | `/monitor/jobs` | `monitor:job:create` | 新增任务 | — |
+| PUT | `/monitor/jobs/{id}` | `monitor:job:update` | 编辑任务 | — |
+| DELETE | `/monitor/jobs` | `monitor:job:delete` | 批量删除 | — |
+| PUT | `/monitor/jobs/{id}/status` | `monitor:job:update` | 启停 | — |
+| POST | `/monitor/jobs/{id}/run` | `monitor:job:run` | 立即执行一次 | — |
+| POST | `/monitor/job-logs/page` | `monitor:job:read` | 任务日志分页 | — |
+
+### 6.11 版本发布（P1，可选）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/system/app-versions/page` | `system:app-version:read` | 分页 |
+| GET/POST/PUT/DELETE | `/system/app-versions[/{id}]` | `read/create/update/delete` | CRUD |
+| POST | `/system/app-versions/{id}/publish` | `system:app-version:publish` | 发布 |
+| POST | `/system/app-versions/{id}/offline` | `system:app-version:publish` | 下线 |
+
+### 6.12 运维端点
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/actuator/health` | 免登录（仅内网） | 存活/就绪 |
+| GET | `/v3/api-docs` | 内网 | OpenAPI 文档 |
+| GET | `/swagger-ui/index.html` | 内网 | 调试界面（生产默认关闭） |
+
+## 7. WebSocket 协议
+
+- 连接：`ws://{host}:8085/ws?token=<jwt>`（浏览器无法自定义头，token 走查询参数；服务端校验 jti 会话）。
+- 子协议：`lh.v1`；消息体统一 UTF-8 JSON。
+
+**服务端 → 客户端**
+
+```json
+{ "id": "evt-01", "type": "NOTICE", "ts": "2026-12-27T22:10:00+08:00", "data": { "noticeId": "190...", "title": "系统维护通知", "priority": 1 } }
+```
+
+| type | data | 触发 |
+| --- | --- | --- |
+| `NOTICE` | `{noticeId,title,priority,noticeType}` | 公告发布 |
+| `PERMISSION_CHANGED` | `{}` | 角色/菜单/用户授权变更 |
+| `FORCE_LOGOUT` | `{reason}` | 管理员强退、改密、账号停用 |
+| `PONG` | `"pong"` | 心跳应答 |
+| `SYSTEM` | `{level,message}` | 平台级提示（灰度、版本更新） |
+
+**客户端 → 服务端**
+
+```json
+{ "type": "PING", "data": "ping" }
+```
+
+- 心跳 30 秒一次；连续 2 次无 `PONG` 视为断线，前端指数退避重连（1s→2s→…→30s 封顶）。
+- 关闭码：`4001` token 无效、`4002` 会话被替换、`4003` 超出连接上限。
+- 可靠性：公告落库，离线用户通过收件箱接口补齐；瞬时事件（权限变更、强退）不补发。
+
+## 8. 文件与导出约定
+
+- 上传：单文件 ≤ 100MB；分片 5MB；`multipart/form-data`，字段名 `file`；扩展名白名单由配置控制。
+- 上传响应：`{id, originalName, size, md5, url, storageType}`；`url` 为可直接访问的签名短链。
+- 下载：`/open/attachments/download?key=` 返回 `302` 到对象存储预签名地址，或本地文件流；响应头带 `Content-Disposition`。
+- Excel 导出：`POST` 返回 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`，文件名用 `Content-Disposition: attachment; filename*=UTF-8''...`。
+- 导入：返回 `{successCount, failCount, errors:[{row,message}]}`，不因单行失败中断整个文件（除非表头错误）。
+- 前端下载统一走 `blob` 分支，401/403 时需读取响应体错误信息（`responseType: 'blob'` 下的 JSON 错误要用 `FileReader` 解析）。
+
+## 9. 缓存与一致性约定（契约相关部分）
+
+- 字典/设置变更后，服务端立即失效 L1/L2；前端不需要手动刷新，但字典管理页提供「刷新缓存」按钮（`system:dict:reload`）。
+- 权限变更后不强制下线：前端收到 `PERMISSION_CHANGED` 显示「数据更新」红点，用户确认后调 `POST /auth/reload` 并重建路由。
+- 附件删除为逻辑删除，列表不再展示；已签发的下载链接在有效期内仍可用（业务语义：链接即凭证）。
+
+## 10. OpenAPI 与前端类型
+
+- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version` 与本文档版本一致。
+- 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`），便于生成权限矩阵与做越权检查。
+- 前端生成命令（在 `lihua-web`）：
+
+```bash
+npm run gen:api
+# package.json: "gen:api": "openapi-typescript ../lihua-next/docs/architecture/openapi.yaml -o src/api/generated/schema.d.ts"
+```
+
+- CI 校验：`spectral lint openapi.yaml` + `openapi-diff`（对比主干，破坏性变更需人工批准）；前端构建前执行 `gen:api` 并检查 `git diff --exit-code`，防止契约与类型不一致。
+
+## 11. 契约变更流程
+
+1. 提变更：在契约文件或 issue 中写明新增/修改的端点、字段、错误码，附影响面（前端页面、后端模块）。
+2. 评估：架构师确认是否破坏性（删除字段/改类型/改路径/改权限标识均属破坏性）。
+3. 同步：破坏性变更需同一天内前后端同分支合并；新增字段允许先后端上线（前端忽略未知字段）。
+4. 记录：在本文档末尾「变更记录」追加一行，并在 `openapi.yaml` 提升 `info.version`（SemVer）。
+5. 冻结期内（v1.0.0 之后）禁止直接改已发布端点语义；废弃端点先标记 `deprecated: true`，至少保留一个小版本。
+
+### 变更记录
+
+| 版本 | 日期 | 变更 | 影响 |
+| --- | --- | --- | --- |
+| 0.9.0-draft | 2026-12-27 | 首版草案：路径 REST 化、细粒度权限、错误码体系、内置任务契约 | 前后端均未开工，无迁移成本 |

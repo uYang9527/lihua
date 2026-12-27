@@ -1,0 +1,157 @@
+# 04 数据模型与建库方案
+
+> 权威 DDL：[schema.sql](./schema.sql)（MySQL 8.0+，单库 `lihua_next`）
+> 本文说明设计规范、表职责、索引与演进策略；字段级定义以 DDL 为准。
+
+## 1. 设计规范
+
+| 项 | 约定 | 与旧模型差异 |
+| --- | --- | --- |
+| 库/字符集 | `utf8mb4` + `utf8mb4_0900_ai_ci`，InnoDB，`ROW_FORMAT=DYNAMIC` | 沿用 |
+| 主键 | `bigint`，雪花（MyBatis-Plus `ASSIGN_ID`），API 序列化为字符串 | 沿用 |
+| 审计字段 | `create_by`、`create_time`、`update_by`、`update_time`，由 `MetaObjectHandler` 统一填充 | 沿用并强制 |
+| 逻辑删除 | `del_flag tinyint NOT NULL DEFAULT 0`，Service 统一过滤 | `char(1)` → `tinyint` |
+| 状态字段 | `status tinyint NOT NULL DEFAULT 0`（0 正常 / 1 停用） | `char(1) '0'/'1'` → `tinyint` |
+| 布尔语义 | 数据库 `tinyint`，接口 `boolean` | 旧接口用 `'1'/'0'` 字符串 |
+| 时间 | `datetime(3)`，服务端时区 `Asia/Shanghai`，接口 ISO-8601 | `datetime` 秒精度 → 毫秒 |
+| 金额/大小 | `bigint` 存字节数；不引入浮点 | 旧 `size varchar` → `bigint` |
+| 外键 | **不建物理外键**，一致性由 Service 事务保证（便于分库与数据修复） | 沿用 |
+| 命名 | 表 `sys_` 前缀；唯一索引 `uk_`；普通索引 `idx_`；关联表用双主键 | 沿用 |
+| 唯一性语义 | 唯一索引作用于业务列全生命周期：**删除后编码/用户名不可复用**，避免历史日志与凭证指向歧义；需要复用走「恢复」而非重建 | 旧模型缺唯一约束，靠 Service 校验 |
+| 大字段 | 富文本 `longtext`，配置 `json`，日志参数 `text` 且截断 | `sys_setting.json varchar` → `json` |
+
+## 2. 实体关系
+
+```mermaid
+erDiagram
+  SYS_USER ||--o{ SYS_USER_ROLE : ""
+  SYS_ROLE ||--o{ SYS_USER_ROLE : ""
+  SYS_ROLE ||--o{ SYS_ROLE_MENU : ""
+  SYS_MENU ||--o{ SYS_ROLE_MENU : ""
+  SYS_USER ||--o{ SYS_USER_DEPT : ""
+  SYS_DEPT ||--o{ SYS_USER_DEPT : ""
+  SYS_USER ||--o{ SYS_USER_POST : ""
+  SYS_POST ||--o{ SYS_USER_POST : ""
+  SYS_DEPT ||--o{ SYS_POST : "部门下岗位"
+  SYS_MENU ||--o{ SYS_MENU : "parent_id"
+  SYS_DEPT ||--o{ SYS_DEPT : "parent_id"
+  SYS_DICT_TYPE ||--o{ SYS_DICT_DATA : "code"
+  SYS_NOTICE ||--o{ SYS_NOTICE_TARGET : ""
+  SYS_NOTICE ||--o{ SYS_USER_NOTICE : ""
+  SYS_USER ||--o{ SYS_USER_NOTICE : ""
+  SYS_USER ||--o{ SYS_VIEW_TAB : ""
+  SYS_MENU ||--o{ SYS_VIEW_TAB : ""
+  SYS_JOB ||--o{ SYS_JOB_LOG : ""
+```
+
+## 3. 表清单与职责
+
+| # | 表 | 职责 | 关键约束/索引 |
+| --- | --- | --- | --- |
+| 1 | `sys_user` | 账号、密码、资料、状态 | `uk_username`、`uk_email`、`uk_phone_number`；`idx_status` |
+| 2 | `sys_dept` | 部门树（物化路径 `path`） | `uk_code`；`idx_parent_id`、`idx_path(191)` |
+| 3 | `sys_post` | 岗位（归属部门） | `uk_code`；`idx_dept_id` |
+| 4 | `sys_role` | 角色 | `uk_code`；`idx_status` |
+| 5 | `sys_menu` | 目录/页面/按钮/外链 + 权限标识 | `uk_perms`（允许多 NULL）；`idx_parent_id` |
+| 6 | `sys_user_role` | 用户-角色 | PK(`user_id`,`role_id`)；`idx_role_id` |
+| 7 | `sys_user_dept` | 用户-部门（多部门 + 默认部门） | PK(`user_id`,`dept_id`)；`idx_dept_id` |
+| 8 | `sys_user_post` | 用户-岗位 | PK(`user_id`,`post_id`)；`idx_post_id` |
+| 9 | `sys_role_menu` | 角色-菜单（含按钮权限） | PK(`role_id`,`menu_id`)；`idx_menu_id` |
+| 10 | `sys_dict_type` | 字典类型（普通/树形） | `uk_code` |
+| 11 | `sys_dict_data` | 字典项 | `uk_type_value`(`dict_type_code`,`value`)；`idx_type_code` |
+| 12 | `sys_setting` | 配置项（JSON） | PK(`setting_key`) |
+| 13 | `sys_notice` | 通知公告主体 | `idx_status_type`、`idx_release_time` |
+| 14 | `sys_notice_target` | 公告受众（部门/角色/用户） | PK(`notice_id`,`target_type`,`target_id`) |
+| 15 | `sys_user_notice` | 用户已读/星标 | PK(`user_id`,`notice_id`)；`idx_notice_id` |
+| 16 | `sys_attachment` | 附件元数据（物理文件在存储层） | `idx_md5`、`idx_business_code`、`idx_create_time` |
+| 17 | `sys_login_log` | 登录审计 | `idx_login_time`、`idx_username` |
+| 18 | `sys_operate_log` | 操作审计（含 traceId、耗时） | `idx_create_time`、`idx_username`、`idx_trace_id` |
+| 19 | `sys_view_tab` | 多标签固定/收藏 | PK(`user_id`,`menu_id`) |
+| 20 | `sys_job` | 定时任务定义 | `idx_status_next_fire`；`version` 乐观锁 |
+| 21 | `sys_job_log` | 任务执行日志 | `idx_job_id_start_time`、`idx_start_time` |
+| 22 | `sys_app_version` | App 版本发布（P1 可选） | `uk_platform_version` |
+
+## 4. 关键设计说明
+
+### 4.1 用户与组织
+
+- `sys_user` 不存 `dept_id`，多部门经 `sys_user_dept`，`default_dept = 1` 唯一（Service 保证同一用户仅一条）。
+- 部门树用 `path` 物化路径（`/1/12/135/`），范围查询用 `path LIKE '/1/12/%'`；层级调整时同步更新子树 `path`（一次 `UPDATE ... WHERE path LIKE`）。
+- 岗位必须归属部门（`dept_id NOT NULL`）；部门删除前校验「子部门 / 岗位 / 用户关联」。
+- 注册类型 `register_type`：0 管理员新增、1 自助注册，用于审计来源。
+
+### 4.2 权限模型
+
+- 权限标识唯一事实源是 `sys_menu.perms`（`menu_type='button'`），`uk_perms` 防止重复定义；超级管理员角色 `super_admin` 在装配时取全量 `perms`，不依赖 `sys_role_menu` 的完整性。
+- 权限装配查询形态（登录时一次，写缓存）：
+
+```sql
+SELECT DISTINCT m.perms
+FROM sys_role_menu rm
+JOIN sys_menu m ON m.id = rm.menu_id AND m.del_flag = 0 AND m.status = 0
+JOIN sys_user_role ur ON ur.role_id = rm.role_id
+WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
+```
+
+- 菜单树与路由由同一份数据生成：页面节点 `menu_type='page'` + `router_path` + `component_path`，按钮节点只提供 `perms`，前端不渲染。
+- `sys_role.data_scope` 作为数据权限占位（0 全部 / 1 本部门 / 2 本部门及以下 / 3 仅本人），本期不实现查询改写，只保留字段与枚举，避免后续加字段迁移。
+
+### 4.3 字典
+
+- 字典值（`value`）归代码所有，管理端只允许改 `label`/`tag_style`/`sort`；Service 层对改值操作直接拒绝（`DictEnum` 与种子对齐）。
+- 字典类型 `type`：0 普通平铺、1 树形（`sys_dict_data.parent_id`）；`business_domain` 用于前端按业务域聚合展示。
+- 缓存 key：`lh:dict:type:{code}` 与 `lh:dict:data:{code}`；写入后删除 L1/L2，失败进入本地重试队列。
+
+### 4.4 配置
+
+- `sys_setting` 是 key-value + JSON：`CaptchaSetting`、`DefaultPasswordSetting`、`SignUpSetting`、`GrayModelSetting`、`SameAccountLoginSetting`、`IntervalUpdatePasswordSetting`、`RestrictAccessIpSetting`。
+- 读取路径：本地 Caffeine（TTL 5 分钟）→ Redis → DB；保存后主动失效并广播（多实例经 Redis pub/sub）。
+- 公开开关只暴露 `captchaEnabled`、`signUpEnabled`、`grayMode` 与验证码类型，不泄露 IP 白名单、默认密码等敏感配置。
+
+### 4.5 公告与已读
+
+- 受众模型由旧版单一 `user_scope` 升级为 `sys_notice_target`：`target_type` 0 全员（不写行）、1 部门、2 角色、3 用户；发布时展开为 `sys_user_notice` 行（或查询时按受众实时计算，二选一，建议发布时物化，避免每次查询多表 union）。
+- `sys_user_notice` 主键 `(user_id, notice_id)` 天然去重；`read_flag`/`star_flag` 用 `tinyint`。
+- 撤回只改 `sys_notice.status`，已读记录保留；收件箱查询始终带 `status = 1`。
+
+### 4.6 附件
+
+- `sys_attachment` 只存元数据，物理路径由 `storage_type`（`local`/`s3`）+ `storage_path` 决定；同一 `md5` 允许多行（秒传复制行、重复上传各持文件）。
+- `size bigint`、`md5 char(32)`；`is_public` 决定下载走 `path=` 还是 `key=`；`upload_id` 保留分片会话标识，便于清理临时片。
+- 逻辑删除后保留行，物理删除提供独立端点（`force`），并清理存储对象；清理失败记 `error_msg` 由任务重试。
+
+### 4.7 日志
+
+- 操作日志与登录日志**物理删除**（页面支持批量删除/清空），不设 `del_flag`，避免日志表膨胀与「删了还在查」的困惑；日志保留策略由定时任务按 `create_time` 清理（操作/登录 180 天、任务日志 90 天）。
+- 必带 `trace_id`，与响应体 `traceId` 一致，支持从用户报障反查；`params`/`result` 入库前截断（默认 2000 字符）并脱敏。
+- 数据量大时按月 RANGE 分区：分区键必须进主键，届时主键调整为 `(id, create_time)`；本期不预先分区，保留升级路径。
+
+### 4.8 定时任务
+
+- `sys_job` 保存 cron、处理器 Bean 名（白名单）、参数 JSON、并发策略、失败重试；`version` 用于 DB 抢占的乐观锁。
+- 抢占 SQL 形态：`UPDATE sys_job SET next_fire_time = ?, last_fire_time = ?, version = version + 1 WHERE id = ? AND next_fire_time = ? AND version = ?`，受影响行数为 1 才执行，保证多实例不重复触发。
+- `sys_job_log` 每次执行一行，失败记录 `error_msg` 与 `trace_id`；连续失败 5 次自动停用任务并发系统消息。
+
+## 5. 建库脚本与版本管理
+
+- `schema.sql` 为 **V1 基线**：建库、建表、基础种子（管理员、超级管理员角色、最小菜单树、字典、配置）。
+- 结构演进改用 **Flyway**（`framework-data` 引入，`deploy/db/migration/V{n}__{desc}.sql`），替代旧仓手工维护的 `upgrade-*.sql`：
+  - 启动时自动校验并执行，失败即中止启动（避免半升级状态）；
+  - `V1__init.sql` 即本文 DDL，后续变更只追加新版本，不改历史脚本；
+  - 生产执行前用 `flyway:info` 核对，禁止手工改已执行脚本（校验和不一致会阻断）。
+- 种子数据与结构脚本分离：`V1` 保证「能登录、能进首页、能管理用户/角色/菜单」，并内置产品页面菜单与核心字典（与 03 文档权限清单一致）；`V2__seed.sql` 用于补充业务字典、演示公告/附件/任务日志等示例数据。
+
+## 6. 初始化账号
+
+| 账号 | 密码 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| `admin` | `123456` | `super_admin` | 首次登录强制修改密码（`password_update_time` 为空触发） |
+
+> 生产部署必须在首次启动后立即改密；`DefaultPasswordSetting` 只用于「新增用户」时的默认值，不作为管理员初始密码来源。
+
+## 7. 容量与演进
+
+- 预估规模：用户 ≤ 1 万、部门 ≤ 2 千、菜单 ≤ 1 千、日志 ≤ 500 万/年、附件元数据 ≤ 100 万。单库单表足够，**不做分库分表**。
+- 索引原则：等值查询列建普通索引，列表页固定按 `create_time` 倒序；不给低选择性的 `status` 单独建索引（组合索引前缀才建）。
+- 扩展点：`sys_role.data_scope`（数据权限）、`sys_notice_target`（受众扩展）、`sys_attachment.storage_type`（新存储）、日志分区（按时间）。不预留 `tenant_id`，多租户不在本期范围。
+- 旧库迁移：不在本期范围。若需导入旧数据，单独做一次性 ETL：`'0'/'1'` → `0/1`、`char` 状态 → `tinyint`、`sys_user_dept` 补齐默认部门、公告按旧 `user_scope` 回填 `sys_notice_target`。

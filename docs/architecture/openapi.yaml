@@ -1,0 +1,3669 @@
+openapi: 3.1.0
+info:
+  title: LiHua Next Admin API
+  version: 0.9.0-draft
+  description: |
+    新一代后台管理系统管理端接口契约（草案）。
+
+    - 统一前缀 `/api/v1`，JSON 字段 camelCase，主键为字符串雪花 ID，时间为 ISO-8601 带时区。
+    - 响应统一 `{code,msg,data,traceId}`；HTTP 状态码与 `code` 同源，业务语义码使用 1xxx 段。
+    - 每个 operation 的 `x-permission` 为权限标识；`anonymous` 表示免登录。
+    - 契约变更流程见 docs/architecture/03-api-contract.md 第 11 节。
+  contact:
+    name: 架构组
+servers:
+  - url: http://localhost:8085/api/v1
+    description: 本地开发
+  - url: /api/v1
+    description: 同源部署（nginx 反代）
+tags:
+  - name: Auth
+    description: 登录、注册、验证码、会话
+  - name: Profile
+    description: 个人中心与会话数据
+  - name: User
+    description: 用户管理
+  - name: Role
+    description: 角色与授权
+  - name: Menu
+    description: 菜单与按钮权限
+  - name: Dept
+    description: 部门管理
+  - name: Post
+    description: 岗位管理
+  - name: Dict
+    description: 字典类型与字典数据
+  - name: Notice
+    description: 通知公告（管理端）
+  - name: Inbox
+    description: 我的通知（用户端）
+  - name: Attachment
+    description: 附件与存储
+  - name: Log
+    description: 操作日志与登录日志
+  - name: Setting
+    description: 系统配置
+  - name: Monitor
+    description: 在线用户、缓存、服务监控
+  - name: Job
+    description: 定时任务
+  - name: AppVersion
+    description: App 版本发布（P1 可选）
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录
+      security: []
+      x-permission: anonymous
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 登出
+      x-permission: authenticated
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: 自助注册（需开启注册开关）
+      security: []
+      x-permission: anonymous
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/captcha:
+    post:
+      tags: [Auth]
+      summary: 生成验证码
+      security: []
+      x-permission: anonymous
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: 验证码类型，缺省由服务端按配置随机
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/CaptchaOk'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/captcha/options:
+    get:
+      tags: [Auth]
+      summary: 验证码类型选项
+      security: []
+      x-permission: anonymous
+      responses:
+        '200':
+          $ref: '#/components/responses/CaptchaOptionListOk'
+  /auth/once-token:
+    get:
+      tags: [Auth]
+      summary: 获取一次性令牌（高风险操作，60 秒有效）
+      x-permission: authenticated
+      responses:
+        '200':
+          $ref: '#/components/responses/OnceTokenOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/reload:
+    post:
+      tags: [Auth]
+      summary: 重新装配当前会话（权限变更后刷新）
+      x-permission: authenticated
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /profile:
+    get:
+      tags: [Profile]
+      summary: 获取当前用户会话数据（用户/角色/权限/路由/部门/岗位/多标签）
+      x-permission: authenticated
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthProfileOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /profile/check:
+    get:
+      tags: [Profile]
+      summary: 登录后检查项（如密码即将过期）
+      x-permission: authenticated
+      responses:
+        '200':
+          $ref: '#/components/responses/StringListOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /profile/basics:
+    put:
+      tags: [Profile]
+      summary: 修改基础信息
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileBasics'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /profile/password:
+    put:
+      tags: [Profile]
+      summary: 修改密码
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /profile/theme:
+    put:
+      tags: [Profile]
+      summary: 保存主题配置
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThemeSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /profile/default-dept/{deptId}:
+    put:
+      tags: [Profile]
+      summary: 设置默认部门
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/DeptId'
+      responses:
+        '200':
+          $ref: '#/components/responses/DeptOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/view-tabs/{menuId}:
+    put:
+      tags: [Profile]
+      summary: 固定/收藏多标签
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/MenuId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ViewTabSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/ViewTabOk'
+  /system/users/page:
+    post:
+      tags: [User]
+      summary: 用户分页
+      x-permission: system:user:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/UserPageOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /system/users:
+    post:
+      tags: [User]
+      summary: 新增用户
+      x-permission: system:user:create
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/UserIdOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [User]
+      summary: 批量删除用户
+      x-permission: system:user:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/users/{id}:
+    get:
+      tags: [User]
+      summary: 用户详情
+      x-permission: system:user:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/UserOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [User]
+      summary: 编辑用户
+      x-permission: system:user:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/users/{id}/status:
+    put:
+      tags: [User]
+      summary: 启用/停用用户
+      x-permission: system:user:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/users/{id}/password/reset:
+    post:
+      tags: [User]
+      summary: 重置用户密码
+      x-permission: system:user:reset-password
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/OnceToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /open/users/availability:
+    get:
+      tags: [User]
+      summary: 用户名/邮箱/手机号唯一性校验
+      security: []
+      x-permission: anonymous
+      parameters:
+        - name: field
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [username, email, phoneNumber]
+        - name: value
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/AvailableOk'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /system/users/options:
+    get:
+      tags: [User]
+      summary: 按部门取用户选项
+      x-permission: system:user:read
+      parameters:
+        - name: deptId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/UserOptionListOk'
+    post:
+      tags: [User]
+      summary: 按 id 集合取用户选项
+      x-permission: system:user:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/UserOptionListOk'
+  /system/users/export:
+    post:
+      tags: [User]
+      summary: 导出用户 Excel
+      x-permission: system:user:export
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExcelOk'
+  /system/users/import-template:
+    get:
+      tags: [User]
+      summary: 下载用户导入模板
+      x-permission: system:user:import
+      responses:
+        '200':
+          $ref: '#/components/responses/ExcelOk'
+  /system/users/import:
+    post:
+      tags: [User]
+      summary: 导入用户 Excel
+      x-permission: system:user:import
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          $ref: '#/components/responses/ImportResultOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /system/roles/page:
+    post:
+      tags: [Role]
+      summary: 角色分页
+      x-permission: system:role:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/RolePageOk'
+  /system/roles:
+    post:
+      tags: [Role]
+      summary: 新增角色
+      x-permission: system:role:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/RoleIdOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Role]
+      summary: 批量删除角色
+      x-permission: system:role:delete
+      parameters:
+        - $ref: '#/components/parameters/OnceToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/roles/{id}:
+    get:
+      tags: [Role]
+      summary: 角色详情（含已授权菜单 id）
+      x-permission: system:role:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/RoleOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Role]
+      summary: 编辑角色
+      x-permission: system:role:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/roles/{id}/status:
+    put:
+      tags: [Role]
+      summary: 启用/停用角色
+      x-permission: system:role:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/roles/options:
+    get:
+      tags: [Role]
+      summary: 角色选项
+      x-permission: system:role:read
+      parameters:
+        - name: includeDisabled
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/RoleListOk'
+  /system/roles/{id}/menus:
+    get:
+      tags: [Role]
+      summary: 已授权菜单 id 列表
+      x-permission: system:role:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/StringListOk'
+    put:
+      tags: [Role]
+      summary: 覆盖式授权菜单
+      x-permission: system:role:assign-menu
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/roles/{id}/users/page:
+    post:
+      tags: [Role]
+      summary: 角色用户授权分页（含授权标记）
+      x-permission: system:role:assign-user
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleUserQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/RoleUserPageOk'
+  /system/roles/{id}/users:
+    post:
+      tags: [Role]
+      summary: 批量授权用户
+      x-permission: system:role:assign-user
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+    delete:
+      tags: [Role]
+      summary: 批量取消授权
+      x-permission: system:role:assign-user
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/menus/tree:
+    get:
+      tags: [Menu]
+      summary: 菜单树
+      x-permission: system:menu:read
+      parameters:
+        - name: label
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [0, 1]
+      responses:
+        '200':
+          $ref: '#/components/responses/MenuTreeOk'
+  /system/menus:
+    post:
+      tags: [Menu]
+      summary: 新增菜单/页面/按钮/外链
+      x-permission: system:menu:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/MenuIdOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Menu]
+      summary: 批量删除菜单
+      x-permission: system:menu:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/menus/status:
+    put:
+      tags: [Menu]
+      summary: 批量启用/停用菜单
+      x-permission: system:menu:update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchStatusUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/menus/options:
+    get:
+      tags: [Menu]
+      summary: 全量菜单树选项
+      x-permission: system:menu:read
+      responses:
+        '200':
+          $ref: '#/components/responses/MenuOptionListOk'
+  /system/menus/{id}:
+    get:
+      tags: [Menu]
+      summary: 菜单详情
+      x-permission: system:menu:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/MenuOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Menu]
+      summary: 编辑菜单
+      x-permission: system:menu:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/depts/tree:
+    get:
+      tags: [Dept]
+      summary: 部门树
+      x-permission: system:dept:read
+      parameters:
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [0, 1]
+      responses:
+        '200':
+          $ref: '#/components/responses/DeptTreeOk'
+  /system/depts:
+    post:
+      tags: [Dept]
+      summary: 新增部门
+      x-permission: system:dept:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeptSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/DeptIdOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Dept]
+      summary: 批量删除部门
+      x-permission: system:dept:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/depts/options:
+    get:
+      tags: [Dept]
+      summary: 部门选项
+      x-permission: system:dept:read
+      parameters:
+        - name: includeDisabled
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/DeptOptionListOk'
+  /system/depts/export:
+    post:
+      tags: [Dept]
+      summary: 导出部门 Excel
+      x-permission: system:dept:export
+      responses:
+        '200':
+          $ref: '#/components/responses/ExcelOk'
+  /system/depts/{id}:
+    get:
+      tags: [Dept]
+      summary: 部门详情
+      x-permission: system:dept:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/DeptOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Dept]
+      summary: 编辑部门
+      x-permission: system:dept:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeptSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/depts/{id}/status:
+    put:
+      tags: [Dept]
+      summary: 启用/停用部门
+      x-permission: system:dept:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/posts/page:
+    post:
+      tags: [Post]
+      summary: 岗位分页
+      x-permission: system:post:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/PostPageOk'
+  /system/posts:
+    post:
+      tags: [Post]
+      summary: 新增岗位
+      x-permission: system:post:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/PostIdOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Post]
+      summary: 批量删除岗位
+      x-permission: system:post:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/posts/options:
+    post:
+      tags: [Post]
+      summary: 按部门批量取岗位
+      x-permission: system:post:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/PostOptionMapOk'
+  /system/posts/export:
+    post:
+      tags: [Post]
+      summary: 导出岗位 Excel
+      x-permission: system:post:export
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExcelOk'
+  /system/posts/{id}:
+    get:
+      tags: [Post]
+      summary: 岗位详情
+      x-permission: system:post:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/PostOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Post]
+      summary: 编辑岗位
+      x-permission: system:post:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/posts/{id}/status:
+    put:
+      tags: [Post]
+      summary: 启用/停用岗位
+      x-permission: system:post:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/dict-types/page:
+    post:
+      tags: [Dict]
+      summary: 字典类型分页
+      x-permission: system:dict:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DictTypeQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/DictTypePageOk'
+  /system/dict-types:
+    post:
+      tags: [Dict]
+      summary: 新增字典类型
+      x-permission: system:dict:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DictTypeSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/DictTypeIdOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Dict]
+      summary: 批量删除字典类型
+      x-permission: system:dict:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/dict-types/cache/reload:
+    post:
+      tags: [Dict]
+      summary: 刷新字典缓存
+      x-permission: system:dict:reload
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/dict-types/{id}:
+    get:
+      tags: [Dict]
+      summary: 字典类型详情
+      x-permission: system:dict:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/DictTypeOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Dict]
+      summary: 编辑字典类型
+      x-permission: system:dict:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DictTypeSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/dict-types/{id}/status:
+    put:
+      tags: [Dict]
+      summary: 启用/停用字典类型
+      x-permission: system:dict:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/dict-data:
+    get:
+      tags: [Dict]
+      summary: 按类型编码取字典数据
+      x-permission: authenticated
+      parameters:
+        - name: dictTypeCode
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/DictDataListOk'
+    post:
+      tags: [Dict]
+      summary: 新增字典数据
+      x-permission: system:dict:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DictDataSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/DictDataIdOk'
+    delete:
+      tags: [Dict]
+      summary: 批量删除字典数据
+      x-permission: system:dict:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/dict-data/options:
+    post:
+      tags: [Dict]
+      summary: 按类型编码批量取选项（返回 map）
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/DictDataOptionsOk'
+  /system/dict-data/{id}:
+    put:
+      tags: [Dict]
+      summary: 编辑字典数据
+      x-permission: system:dict:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DictDataSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/notices/page:
+    post:
+      tags: [Notice]
+      summary: 公告管理分页
+      x-permission: system:notice:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/NoticePageOk'
+  /system/notices:
+    post:
+      tags: [Notice]
+      summary: 新增公告（草稿）
+      x-permission: system:notice:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/NoticeIdOk'
+    delete:
+      tags: [Notice]
+      summary: 批量删除公告
+      x-permission: system:notice:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/notices/{id}:
+    get:
+      tags: [Notice]
+      summary: 公告详情（编辑态）
+      x-permission: system:notice:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/NoticeOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Notice]
+      summary: 编辑公告
+      x-permission: system:notice:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/notices/{id}/preview:
+    get:
+      tags: [Notice]
+      summary: 管理端预览（不限状态）
+      x-permission: system:notice:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/NoticeOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/notices/{id}/publish:
+    post:
+      tags: [Notice]
+      summary: 发布公告
+      x-permission: system:notice:publish
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/notices/{id}/revoke:
+    post:
+      tags: [Notice]
+      summary: 撤回公告
+      x-permission: system:notice:revoke
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/notices/{id}/readers/page:
+    post:
+      tags: [Notice]
+      summary: 已读/未读用户分页
+      x-permission: system:notice:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeReaderQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/NoticeReaderPageOk'
+  /system/inbox/notices/page:
+    post:
+      tags: [Inbox]
+      summary: 我的通知分页
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/NoticeInboxPageOk'
+  /system/inbox/notices/unread-count:
+    get:
+      tags: [Inbox]
+      summary: 未读通知数
+      x-permission: authenticated
+      responses:
+        '200':
+          $ref: '#/components/responses/CountOk'
+  /system/inbox/notices/{id}:
+    get:
+      tags: [Inbox]
+      summary: 已发布公告详情
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/NoticeInboxItemOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/inbox/notices/{id}/read:
+    put:
+      tags: [Inbox]
+      summary: 标记已读
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/inbox/notices/{id}/star:
+    put:
+      tags: [Inbox]
+      summary: 星标/取消星标
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StarUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/attachments/page:
+    post:
+      tags: [Attachment]
+      summary: 附件分页
+      x-permission: system:attachment:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachmentQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/AttachmentPageOk'
+  /system/attachments:
+    delete:
+      tags: [Attachment]
+      summary: 批量逻辑删除附件
+      x-permission: system:attachment:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/attachments/{id}:
+    get:
+      tags: [Attachment]
+      summary: 附件详情
+      x-permission: system:attachment:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/AttachmentOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/attachments/{id}/url:
+    get:
+      tags: [Attachment]
+      summary: 取签名下载链接
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: expireSeconds
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 60
+            maximum: 2592000
+            default: 3600
+      responses:
+        '200':
+          $ref: '#/components/responses/StringOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/attachments/{id}/force:
+    delete:
+      tags: [Attachment]
+      summary: 物理删除附件
+      x-permission: system:attachment:delete
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/attachments/upload:
+    post:
+      tags: [Attachment]
+      summary: 单请求上传
+      x-permission: system:attachment:upload
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                public:
+                  type: boolean
+                  default: false
+                businessCode:
+                  type: string
+                businessName:
+                  type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/AttachmentUploadOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /system/attachments/fast-upload:
+    post:
+      tags: [Attachment]
+      summary: 秒传（声明 md5）
+      x-permission: system:attachment:upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FastUploadRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/FastUploadOk'
+  /system/attachments/chunks:
+    post:
+      tags: [Attachment]
+      summary: 创建分片上传会话
+      x-permission: system:attachment:upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChunkStartRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ChunkStartOk'
+  /system/attachments/chunks/merge:
+    post:
+      tags: [Attachment]
+      summary: 合并分片
+      x-permission: system:attachment:upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChunkMergeRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/AttachmentUploadOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/attachments/chunks/{uploadId}/index:
+    get:
+      tags: [Attachment]
+      summary: 已上传分片索引
+      x-permission: system:attachment:upload
+      parameters:
+        - $ref: '#/components/parameters/UploadId'
+      responses:
+        '200':
+          $ref: '#/components/responses/NumberListOk'
+  /system/attachments/chunks/{uploadId}/{index}:
+    post:
+      tags: [Attachment]
+      summary: 上传单个分片
+      x-permission: system:attachment:upload
+      parameters:
+        - $ref: '#/components/parameters/UploadId'
+        - $ref: '#/components/parameters/ChunkIndex'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/attachments/info:
+    post:
+      tags: [Attachment]
+      summary: 按 id 批量回显附件
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/AttachmentInfoListOk'
+  /system/attachments/business:
+    delete:
+      tags: [Attachment]
+      summary: 业务解绑删除
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /open/attachments/download:
+    get:
+      tags: [Attachment]
+      summary: 附件下载（签名短链）
+      description: |
+        `key` 与 `path` 二选一：
+        - `key`：私密附件，HMAC 签名，链接即凭证；
+        - `path`：公开附件，校验行级 isPublic 后放行。
+        成功时返回 302 到对象存储预签名地址，或直接返回文件流。
+      security: []
+      x-permission: anonymous
+      parameters:
+        - name: key
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 文件流
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '302':
+          description: 重定向到对象存储预签名地址
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/logs/operate/page:
+    post:
+      tags: [Log]
+      summary: 操作日志分页
+      x-permission: system:log:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/OperateLogPageOk'
+  /system/logs/operate:
+    delete:
+      tags: [Log]
+      summary: 批量删除操作日志
+      x-permission: system:log:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/logs/operate/all:
+    delete:
+      tags: [Log]
+      summary: 清空操作日志
+      x-permission: system:log:delete
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/logs/operate/export:
+    post:
+      tags: [Log]
+      summary: 导出操作日志
+      x-permission: system:log:export
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExcelOk'
+  /system/logs/operate/{id}:
+    get:
+      tags: [Log]
+      summary: 操作日志详情
+      x-permission: system:log:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/OperateLogOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/logs/login/page:
+    post:
+      tags: [Log]
+      summary: 登录日志分页
+      x-permission: system:log:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginLogPageOk'
+  /system/logs/login:
+    delete:
+      tags: [Log]
+      summary: 批量删除登录日志
+      x-permission: system:log:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/logs/login/all:
+    delete:
+      tags: [Log]
+      summary: 清空登录日志
+      x-permission: system:log:delete
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/logs/login/export:
+    post:
+      tags: [Log]
+      summary: 导出登录日志
+      x-permission: system:log:export
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExcelOk'
+  /system/logs/login/{id}:
+    get:
+      tags: [Log]
+      summary: 登录日志详情
+      x-permission: system:log:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginLogOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/logs/login/by-session/{cacheKey}:
+    get:
+      tags: [Log]
+      summary: 按会话 key 查登录日志
+      x-permission: system:log:read
+      parameters:
+        - $ref: '#/components/parameters/CacheKeyPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginLogOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/logs/types:
+    get:
+      tags: [Log]
+      summary: 日志类型选项
+      x-permission: system:log:read
+      responses:
+        '200':
+          $ref: '#/components/responses/LogTypeListOk'
+  /system/settings/{key}:
+    get:
+      tags: [Setting]
+      summary: 按 key 取配置
+      x-permission: system:setting:read
+      parameters:
+        - $ref: '#/components/parameters/SettingKeyPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/SettingOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Setting]
+      summary: 保存配置
+      x-permission: system:setting:update
+      parameters:
+        - $ref: '#/components/parameters/SettingKeyPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/settings/default-password:
+    get:
+      tags: [Setting]
+      summary: 默认密码（新增用户提示用）
+      x-permission: system:user:create
+      responses:
+        '200':
+          $ref: '#/components/responses/StringOk'
+  /open/settings:
+    get:
+      tags: [Setting]
+      summary: 公开开关（验证码/注册/灰度）
+      security: []
+      x-permission: anonymous
+      responses:
+        '200':
+          $ref: '#/components/responses/PublicSettingsOk'
+  /monitor/logged-users:
+    get:
+      tags: [Monitor]
+      summary: 在线用户列表
+      x-permission: monitor:logged-user:read
+      parameters:
+        - name: username
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: ip
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/LoggedUserListOk'
+    delete:
+      tags: [Monitor]
+      summary: 强制下线
+      x-permission: monitor:logged-user:force-logout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cacheKeys]
+              properties:
+                cacheKeys:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /monitor/cache/memory:
+    get:
+      tags: [Monitor]
+      summary: Redis 内存信息
+      x-permission: monitor:cache:read
+      responses:
+        '200':
+          $ref: '#/components/responses/StringOk'
+  /monitor/cache/groups:
+    get:
+      tags: [Monitor]
+      summary: 缓存分组
+      x-permission: monitor:cache:read
+      responses:
+        '200':
+          $ref: '#/components/responses/CacheGroupListOk'
+  /monitor/cache/keys:
+    get:
+      tags: [Monitor]
+      summary: 按前缀列出 key
+      x-permission: monitor:cache:read
+      parameters:
+        - name: prefix
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/StringListOk'
+  /monitor/cache/key:
+    post:
+      tags: [Monitor]
+      summary: 查看 key 详情
+      x-permission: monitor:cache:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CacheKeyRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/CacheKeyInfoOk'
+    delete:
+      tags: [Monitor]
+      summary: 删除 key
+      x-permission: monitor:cache:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CacheKeyRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /monitor/server:
+    get:
+      tags: [Monitor]
+      summary: 服务器/JVM/磁盘信息
+      x-permission: monitor:server:read
+      responses:
+        '200':
+          $ref: '#/components/responses/ServerInfoOk'
+  /monitor/jobs/page:
+    post:
+      tags: [Job]
+      summary: 任务分页
+      x-permission: monitor:job:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/JobPageOk'
+  /monitor/jobs:
+    post:
+      tags: [Job]
+      summary: 新增任务
+      x-permission: monitor:job:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/JobIdOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    delete:
+      tags: [Job]
+      summary: 批量删除任务
+      x-permission: monitor:job:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /monitor/jobs/{id}:
+    get:
+      tags: [Job]
+      summary: 任务详情
+      x-permission: monitor:job:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/JobOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Job]
+      summary: 编辑任务
+      x-permission: monitor:job:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /monitor/jobs/{id}/status:
+    put:
+      tags: [Job]
+      summary: 启用/停用任务
+      x-permission: monitor:job:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /monitor/jobs/{id}/run:
+    post:
+      tags: [Job]
+      summary: 立即执行一次
+      x-permission: monitor:job:run
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /monitor/job-logs/page:
+    post:
+      tags: [Job]
+      summary: 任务日志分页
+      x-permission: monitor:job:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobLogQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/JobLogPageOk'
+  /system/app-versions/page:
+    post:
+      tags: [AppVersion]
+      summary: 版本分页
+      x-permission: system:app-version:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppVersionQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/AppVersionPageOk'
+  /system/app-versions:
+    post:
+      tags: [AppVersion]
+      summary: 新增版本
+      x-permission: system:app-version:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppVersionSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/AppVersionIdOk'
+    delete:
+      tags: [AppVersion]
+      summary: 批量删除版本
+      x-permission: system:app-version:delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdList'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/app-versions/{id}:
+    get:
+      tags: [AppVersion]
+      summary: 版本详情
+      x-permission: system:app-version:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/AppVersionOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [AppVersion]
+      summary: 编辑版本
+      x-permission: system:app-version:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppVersionSave'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+  /system/app-versions/{id}/publish:
+    post:
+      tags: [AppVersion]
+      summary: 发布版本
+      x-permission: system:app-version:publish
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/app-versions/{id}/offline:
+    post:
+      tags: [AppVersion]
+      summary: 下线版本
+      x-permission: system:app-version:publish
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
+    DeptId:
+      name: deptId
+      in: path
+      required: true
+      schema: {type: string}
+    MenuId:
+      name: menuId
+      in: path
+      required: true
+      schema: {type: string}
+    UploadId:
+      name: uploadId
+      in: path
+      required: true
+      schema: {type: string}
+    ChunkIndex:
+      name: index
+      in: path
+      required: true
+      schema: {type: integer, minimum: 0}
+    CacheKeyPath:
+      name: cacheKey
+      in: path
+      required: true
+      schema: {type: string}
+    SettingKeyPath:
+      name: key
+      in: path
+      required: true
+      schema: {type: string}
+    OnceToken:
+      name: X-Once-Token
+      in: header
+      required: false
+      description: 高风险操作的一次性令牌，由 GET /auth/once-token 获取
+      schema: {type: string}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: 幂等键，同 key 10 分钟内重复请求返回首次结果
+      schema: {type: string}
+  schemas:
+    ApiResponse:
+      type: object
+      required: [code, msg, traceId]
+      properties:
+        code:
+          type: integer
+          description: 200 成功；1xxx 业务语义码；其余与 HTTP 状态码一致
+        msg:
+          type: string
+        data:
+          description: 业务数据，可能为 null；校验失败时为 errors 数组
+        traceId:
+          type: string
+    PageQuery:
+      type: object
+      properties:
+        pageNum: {type: integer, minimum: 1, maximum: 9999, default: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100, default: 10}
+    PageResult:
+      type: object
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {}}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer}
+        pageSize: {type: integer}
+        pages: {type: integer}
+    ErrorItem:
+      type: object
+      required: [field, message]
+      properties:
+        field: {type: string}
+        message: {type: string}
+    ImportResult:
+      type: object
+      required: [successCount, failCount, errors]
+      properties:
+        successCount: {type: integer}
+        failCount: {type: integer}
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              row: {type: integer}
+              message: {type: string}
+    IdList:
+      type: array
+      items: {type: string}
+      minItems: 1
+    StatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: {type: integer, enum: [0, 1], description: 0 正常 / 1 停用}
+    BatchStatusUpdate:
+      type: object
+      required: [ids, status]
+      properties:
+        ids:
+          type: array
+          items: {type: string}
+        status: {type: integer, enum: [0, 1]}
+    StarUpdate:
+      type: object
+      required: [star]
+      properties:
+        star: {type: boolean}
+    Avatar:
+      type: object
+      properties:
+        type: {type: string, enum: [image, icon, text]}
+        value: {type: string}
+        backgroundColor: {type: string}
+    CurrentUser:
+      type: object
+      properties:
+        id: {type: string}
+        username: {type: string}
+        nickname: {type: string}
+        avatar: {$ref: '#/components/schemas/Avatar'}
+        gender: {type: integer, description: 0 未知 / 1 男 / 2 女}
+        status: {type: integer, enum: [0, 1]}
+        email: {type: string}
+        phoneNumber: {type: string}
+        registerType: {type: integer, description: 0 管理员新增 / 1 自助注册}
+        passwordUpdateTime: {type: string, format: date-time}
+        createTime: {type: string, format: date-time}
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, maxLength: 30}
+        password: {type: string, maxLength: 64}
+        captchaId: {type: string}
+        captchaVerification: {type: string}
+    LoginResult:
+      type: object
+      required: [token, expiresIn, mustChangePassword]
+      properties:
+        token: {type: string}
+        expiresIn: {type: integer, description: 秒}
+        mustChangePassword: {type: boolean}
+    RegisterRequest:
+      type: object
+      required: [username, password, confirmPassword]
+      properties:
+        username: {type: string, maxLength: 30}
+        password: {type: string, maxLength: 64}
+        confirmPassword: {type: string, maxLength: 64}
+        captchaId: {type: string}
+        captchaVerification: {type: string}
+    CaptchaChallenge:
+      type: object
+      required: [id, type]
+      properties:
+        id: {type: string}
+        type: {type: string}
+        backgroundImage: {type: string}
+        templateImage: {type: string}
+        data: {description: 交由前端验证码组件消费的原始结构}
+        expireSeconds: {type: integer}
+    CaptchaTypeOption:
+      type: object
+      required: [value, label]
+      properties:
+        value: {type: string}
+        label: {type: string}
+    Router:
+      type: object
+      properties:
+        id: {type: string}
+        parentId: {type: string}
+        label: {type: string}
+        title: {type: string}
+        type: {type: string, enum: [directory, page, link]}
+        routerPath: {type: string}
+        componentPath: {type: string}
+        icon: {type: string}
+        visible: {type: boolean}
+        cache: {type: boolean}
+        query: {type: string}
+        linkPath: {type: string}
+        linkOpenType: {type: string, enum: [inner, new-page]}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/Router'}
+    ViewTab:
+      type: object
+      properties:
+        menuId: {type: string}
+        label: {type: string}
+        routerPath: {type: string}
+        affix: {type: boolean}
+        star: {type: boolean}
+        sort: {type: integer}
+    ViewTabSave:
+      type: object
+      properties:
+        affix: {type: boolean}
+        star: {type: boolean}
+    ProfileBasics:
+      type: object
+      properties:
+        nickname: {type: string, maxLength: 20}
+        avatar: {$ref: '#/components/schemas/Avatar'}
+        gender: {type: integer}
+        email: {type: string, maxLength: 100}
+        phoneNumber: {type: string, maxLength: 20}
+    PasswordChange:
+      type: object
+      required: [oldPassword, newPassword, confirmPassword]
+      properties:
+        oldPassword: {type: string}
+        newPassword: {type: string}
+        confirmPassword: {type: string}
+    PasswordReset:
+      type: object
+      required: [password]
+      properties:
+        password: {type: string, maxLength: 64}
+    ThemeSave:
+      type: object
+      required: [theme]
+      properties:
+        theme:
+          type: object
+          additionalProperties: true
+    AuthProfile:
+      type: object
+      required: [userInfo, roles, permissions, routers, depts, posts, viewTabs]
+      properties:
+        userInfo: {$ref: '#/components/schemas/CurrentUser'}
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/Role'}
+        permissions:
+          type: array
+          items: {type: string}
+          description: 权限标识集合，与 @PreAuthorize / v-perm 同源
+        routers:
+          type: array
+          items: {$ref: '#/components/schemas/Router'}
+        depts:
+          type: array
+          items: {$ref: '#/components/schemas/Dept'}
+        defaultDept: {$ref: '#/components/schemas/Dept'}
+        posts:
+          type: array
+          items: {$ref: '#/components/schemas/Post'}
+        viewTabs:
+          type: array
+          items: {$ref: '#/components/schemas/ViewTab'}
+        permissionVersion: {type: integer, format: int64}
+        permissionUpdate: {type: boolean, description: 权限数据已变更，前端显示「数据更新」红点}
+    User:
+      type: object
+      properties:
+        id: {type: string}
+        username: {type: string}
+        nickname: {type: string}
+        avatar: {$ref: '#/components/schemas/Avatar'}
+        gender: {type: integer}
+        status: {type: integer, enum: [0, 1]}
+        email: {type: string}
+        phoneNumber: {type: string}
+        remark: {type: string}
+        registerType: {type: integer}
+        passwordUpdateTime: {type: string, format: date-time}
+        createTime: {type: string, format: date-time}
+        deptIds:
+          type: array
+          items: {type: string}
+        roleIds:
+          type: array
+          items: {type: string}
+        postIds:
+          type: array
+          items: {type: string}
+        defaultDeptId: {type: string}
+    UserQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            username: {type: string}
+            nickname: {type: string}
+            status: {type: integer, enum: [0, 1]}
+            email: {type: string}
+            phoneNumber: {type: string}
+            deptId: {type: string}
+            roleId: {type: string}
+            postId: {type: string}
+            createTimeStart: {type: string, format: date-time}
+            createTimeEnd: {type: string, format: date-time}
+    UserSave:
+      type: object
+      required: [username, nickname, status]
+      properties:
+        username: {type: string, maxLength: 30}
+        password: {type: string, maxLength: 64, description: 新增必填，编辑忽略}
+        nickname: {type: string, maxLength: 20}
+        avatar: {$ref: '#/components/schemas/Avatar'}
+        gender: {type: integer}
+        status: {type: integer, enum: [0, 1]}
+        email: {type: string, maxLength: 100}
+        phoneNumber: {type: string, maxLength: 20}
+        remark: {type: string, maxLength: 500}
+        deptIds:
+          type: array
+          items: {type: string}
+        defaultDeptId: {type: string}
+        roleIds:
+          type: array
+          items: {type: string}
+        postIds:
+          type: array
+          items: {type: string}
+    UserOption:
+      type: object
+      properties:
+        id: {type: string}
+        username: {type: string}
+        nickname: {type: string}
+        avatar: {$ref: '#/components/schemas/Avatar'}
+    Role:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        code: {type: string}
+        status: {type: integer, enum: [0, 1]}
+        remark: {type: string}
+        createTime: {type: string, format: date-time}
+        menuIds:
+          type: array
+          items: {type: string}
+    RoleQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            name: {type: string}
+            code: {type: string}
+            status: {type: integer, enum: [0, 1]}
+    RoleSave:
+      type: object
+      required: [name, code, status]
+      properties:
+        name: {type: string, maxLength: 60}
+        code: {type: string, maxLength: 100, pattern: '^[a-zA-Z][a-zA-Z0-9_]*$'}
+        status: {type: integer, enum: [0, 1]}
+        remark: {type: string, maxLength: 500}
+        menuIds:
+          type: array
+          items: {type: string}
+    RoleUser:
+      type: object
+      properties:
+        id: {type: string}
+        username: {type: string}
+        nickname: {type: string}
+        status: {type: integer, enum: [0, 1]}
+        deptNames:
+          type: array
+          items: {type: string}
+        authorized: {type: boolean}
+        createTime: {type: string, format: date-time}
+    RoleUserQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            username: {type: string}
+            nickname: {type: string}
+            status: {type: integer, enum: [0, 1]}
+            deptIds:
+              type: array
+              items: {type: string}
+            authorized:
+              type: [boolean, 'null']
+              description: null 表示全部
+    Menu:
+      type: object
+      properties:
+        id: {type: string}
+        parentId: {type: string}
+        label: {type: string}
+        title: {type: string}
+        menuType: {type: string, enum: [directory, page, button, link]}
+        routerPath: {type: string}
+        componentPath: {type: string}
+        icon: {type: string}
+        visible: {type: boolean}
+        status: {type: integer, enum: [0, 1]}
+        perms: {type: string, description: 权限标识，button 类型必填}
+        sort: {type: integer}
+        cache: {type: boolean}
+        linkPath: {type: string}
+        linkOpenType: {type: string, enum: [inner, new-page]}
+        query: {type: string}
+        viewTab: {type: boolean}
+        remark: {type: string}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/Menu'}
+    MenuSave:
+      type: object
+      required: [label, menuType, status]
+      properties:
+        parentId: {type: string, description: 顶级为 "0"}
+        label: {type: string, maxLength: 30}
+        title: {type: string, maxLength: 30}
+        menuType: {type: string, enum: [directory, page, button, link]}
+        routerPath: {type: string, maxLength: 100}
+        componentPath: {type: string, maxLength: 100}
+        icon: {type: string, maxLength: 100}
+        visible: {type: boolean}
+        status: {type: integer, enum: [0, 1]}
+        perms: {type: string, maxLength: 100}
+        sort: {type: integer, minimum: 1}
+        cache: {type: boolean}
+        linkPath: {type: string, maxLength: 300}
+        linkOpenType: {type: string, enum: [inner, new-page]}
+        query: {type: string, maxLength: 500}
+        viewTab: {type: boolean}
+        remark: {type: string, maxLength: 500}
+    Dept:
+      type: object
+      properties:
+        id: {type: string}
+        parentId: {type: string}
+        name: {type: string}
+        code: {type: string}
+        sort: {type: integer}
+        status: {type: integer, enum: [0, 1]}
+        manager: {type: string}
+        phoneNumber: {type: string}
+        email: {type: string}
+        fax: {type: string}
+        remark: {type: string}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/Dept'}
+    DeptSave:
+      type: object
+      required: [name, code, status]
+      properties:
+        parentId: {type: string, description: 顶级为 "0"}
+        name: {type: string, maxLength: 60}
+        code: {type: string, maxLength: 100}
+        sort: {type: integer, minimum: 1}
+        status: {type: integer, enum: [0, 1]}
+        manager: {type: string, maxLength: 30}
+        phoneNumber: {type: string, maxLength: 20}
+        email: {type: string, maxLength: 60}
+        fax: {type: string, maxLength: 60}
+        remark: {type: string, maxLength: 500}
+    Post:
+      type: object
+      properties:
+        id: {type: string}
+        deptId: {type: string}
+        deptCode: {type: string}
+        deptName: {type: string}
+        name: {type: string}
+        code: {type: string}
+        sort: {type: integer}
+        status: {type: integer, enum: [0, 1]}
+        manager: {type: string}
+        phoneNumber: {type: string}
+        email: {type: string}
+        fax: {type: string}
+        remark: {type: string}
+    PostQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            name: {type: string}
+            code: {type: string}
+            status: {type: integer, enum: [0, 1]}
+            deptId: {type: string}
+    PostSave:
+      type: object
+      required: [deptId, name, code, status]
+      properties:
+        deptId: {type: string}
+        name: {type: string, maxLength: 60}
+        code: {type: string, maxLength: 100}
+        sort: {type: integer, minimum: 1}
+        status: {type: integer, enum: [0, 1]}
+        manager: {type: string, maxLength: 30}
+        phoneNumber: {type: string, maxLength: 20}
+        email: {type: string, maxLength: 60}
+        fax: {type: string, maxLength: 60}
+        remark: {type: string, maxLength: 500}
+    DictType:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        code: {type: string}
+        type: {type: integer, description: 0 普通 / 1 树形}
+        businessDomain: {type: string}
+        status: {type: integer, enum: [0, 1]}
+        remark: {type: string}
+        createTime: {type: string, format: date-time}
+    DictTypeQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            name: {type: string}
+            code: {type: string}
+            status: {type: integer, enum: [0, 1]}
+            businessDomain: {type: string}
+    DictTypeSave:
+      type: object
+      required: [name, code, type, status]
+      properties:
+        name: {type: string, maxLength: 30}
+        code: {type: string, maxLength: 30, pattern: '^[a-z][a-z0-9_]*$'}
+        type: {type: integer, enum: [0, 1]}
+        businessDomain: {type: string, maxLength: 30}
+        status: {type: integer, enum: [0, 1]}
+        remark: {type: string, maxLength: 200}
+    DictData:
+      type: object
+      properties:
+        id: {type: string}
+        parentId: {type: string}
+        dictTypeCode: {type: string}
+        label: {type: string}
+        value: {type: string}
+        sort: {type: integer}
+        status: {type: integer, enum: [0, 1]}
+        tagStyle: {type: string, description: 前端标签样式（颜色/主题）}
+        remark: {type: string}
+    DictDataSave:
+      type: object
+      required: [dictTypeCode, label, value, status]
+      properties:
+        parentId: {type: string}
+        dictTypeCode: {type: string, maxLength: 60}
+        label: {type: string, maxLength: 30}
+        value: {type: string, maxLength: 30}
+        sort: {type: integer, minimum: 1}
+        status: {type: integer, enum: [0, 1]}
+        tagStyle: {type: string, maxLength: 100}
+        remark: {type: string, maxLength: 200}
+    Notice:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        type: {type: integer, description: 1 通知 / 2 公告}
+        priority: {type: integer, description: 0 普通 / 1 重要 / 2 紧急}
+        status: {type: integer, description: 0 草稿 / 1 已发布 / 2 已撤回}
+        scopeType: {type: integer, description: 0 全员 / 1 部门 / 2 角色 / 3 用户}
+        targetIds:
+          type: array
+          items: {type: string}
+        content: {type: string, description: 富文本 HTML}
+        icon: {type: string}
+        releaseTime: {type: string, format: date-time}
+        releaseUser: {type: string}
+        remark: {type: string}
+        createBy: {type: string}
+        createTime: {type: string, format: date-time}
+    NoticeQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            title: {type: string}
+            type: {type: integer}
+            status: {type: integer}
+            createTimeStart: {type: string, format: date-time}
+            createTimeEnd: {type: string, format: date-time}
+    NoticeSave:
+      type: object
+      required: [title, type, priority, scopeType, content]
+      properties:
+        title: {type: string, maxLength: 100}
+        type: {type: integer, enum: [1, 2]}
+        priority: {type: integer, enum: [0, 1, 2]}
+        scopeType: {type: integer, enum: [0, 1, 2, 3]}
+        targetIds:
+          type: array
+          items: {type: string}
+        content: {type: string}
+        icon: {type: string, maxLength: 100}
+        remark: {type: string, maxLength: 500}
+    NoticeInboxItem:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        type: {type: integer}
+        priority: {type: integer}
+        content: {type: string}
+        releaseTime: {type: string, format: date-time}
+        read: {type: boolean}
+        star: {type: boolean}
+    InboxQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            title: {type: string}
+            read: {type: [boolean, 'null']}
+            star: {type: [boolean, 'null']}
+    NoticeReader:
+      type: object
+      properties:
+        userId: {type: string}
+        username: {type: string}
+        nickname: {type: string}
+        deptName: {type: string}
+        read: {type: boolean}
+        readTime: {type: string, format: date-time}
+    NoticeReaderQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            read: {type: boolean}
+            username: {type: string}
+            nickname: {type: string}
+    Attachment:
+      type: object
+      properties:
+        id: {type: string}
+        originalName: {type: string}
+        storageName: {type: string}
+        extensionName: {type: string}
+        contentType: {type: string}
+        size: {type: integer, format: int64}
+        md5: {type: string}
+        storageType: {type: string, enum: [local, s3]}
+        businessCode: {type: string}
+        businessName: {type: string}
+        public: {type: boolean}
+        status: {type: integer, description: 0 正常 / 1 上传失败}
+        url: {type: string, description: 可访问的签名链接}
+        createBy: {type: string}
+        createTime: {type: string, format: date-time}
+    AttachmentQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            originalName: {type: string}
+            businessCode: {type: string}
+            public: {type: [boolean, 'null']}
+            createTimeStart: {type: string, format: date-time}
+            createTimeEnd: {type: string, format: date-time}
+    AttachmentUploadResult:
+      type: object
+      required: [id, originalName, size, md5, url]
+      properties:
+        id: {type: string}
+        originalName: {type: string}
+        size: {type: integer, format: int64}
+        md5: {type: string}
+        url: {type: string}
+        storageType: {type: string, enum: [local, s3]}
+        fastUpload: {type: boolean, description: 是否秒传命中}
+    FastUploadRequest:
+      type: object
+      required: [md5, originalName, size]
+      properties:
+        md5: {type: string}
+        originalName: {type: string}
+        size: {type: integer, format: int64}
+        businessCode: {type: string}
+        businessName: {type: string}
+        public: {type: boolean}
+    FastUploadResult:
+      type: object
+      required: [uploaded]
+      properties:
+        uploaded: {type: boolean}
+        attachment: {$ref: '#/components/schemas/AttachmentUploadResult'}
+    ChunkStartRequest:
+      type: object
+      required: [md5, originalName, size, total]
+      properties:
+        md5: {type: string}
+        originalName: {type: string}
+        size: {type: integer, format: int64}
+        total: {type: integer, minimum: 1}
+        chunkSize: {type: integer, description: 分片大小（字节），默认 5MB}
+        businessCode: {type: string}
+        businessName: {type: string}
+        public: {type: boolean}
+    ChunkStartResult:
+      type: object
+      required: [uploadId, attachmentId, uploadedIndexes]
+      properties:
+        uploadId: {type: string}
+        attachmentId: {type: string}
+        uploadedIndexes:
+          type: array
+          items: {type: integer}
+    ChunkMergeRequest:
+      type: object
+      required: [uploadId, originalName, md5, total]
+      properties:
+        uploadId: {type: string}
+        originalName: {type: string}
+        md5: {type: string}
+        total: {type: integer, minimum: 1}
+        businessCode: {type: string}
+        businessName: {type: string}
+        public: {type: boolean}
+    OperateLog:
+      type: object
+      properties:
+        id: {type: string}
+        description: {type: string}
+        typeCode: {type: string}
+        typeMsg: {type: string}
+        className: {type: string}
+        methodName: {type: string}
+        requestMethod: {type: string}
+        url: {type: string}
+        ip: {type: string}
+        region: {type: string}
+        username: {type: string}
+        createName: {type: string}
+        createTime: {type: string, format: date-time}
+        costMs: {type: integer}
+        status: {type: integer, description: 0 成功 / 1 失败}
+        errorMsg: {type: string}
+        traceId: {type: string}
+        params: {type: string, description: 已脱敏、截断}
+        result: {type: string, description: 截断}
+    LoginLog:
+      type: object
+      properties:
+        id: {type: string}
+        username: {type: string}
+        ip: {type: string}
+        region: {type: string}
+        browser: {type: string}
+        os: {type: string}
+        clientType: {type: string}
+        status: {type: integer, description: 0 成功 / 1 失败}
+        msg: {type: string}
+        loginTime: {type: string, format: date-time}
+        cacheKey: {type: string}
+        userAgent: {type: string}
+        traceId: {type: string}
+    LogQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            username: {type: string}
+            ip: {type: string}
+            status: {type: integer, enum: [0, 1]}
+            typeCode: {type: string}
+            keyword: {type: string}
+            createTimeStart: {type: string, format: date-time}
+            createTimeEnd: {type: string, format: date-time}
+    LogTypeOption:
+      type: object
+      required: [value, label]
+      properties:
+        value: {type: string}
+        label: {type: string}
+    SettingSave:
+      type: object
+      additionalProperties: true
+      description: 按 key 对应的配置 JSON，结构随设置项变化
+    PublicSettings:
+      type: object
+      required: [captchaEnabled, signUpEnabled, grayMode]
+      properties:
+        captchaEnabled: {type: boolean}
+        captchaTypes:
+          type: array
+          items: {type: string}
+        signUpEnabled: {type: boolean}
+        grayMode: {type: boolean}
+    LoggedUser:
+      type: object
+      properties:
+        cacheKey: {type: string}
+        userId: {type: string}
+        username: {type: string}
+        nickname: {type: string}
+        deptName: {type: string}
+        ip: {type: string}
+        region: {type: string}
+        browser: {type: string}
+        os: {type: string}
+        loginTime: {type: string, format: date-time}
+        lastAccessTime: {type: string, format: date-time}
+    CacheGroup:
+      type: object
+      properties:
+        prefix: {type: string}
+        count: {type: integer}
+        description: {type: string}
+    CacheKeyRequest:
+      type: object
+      required: [key]
+      properties:
+        key: {type: string}
+    CacheKeyInfo:
+      type: object
+      properties:
+        key: {type: string}
+        ttl: {type: integer, description: 秒，-1 表示永不过期}
+        type: {type: string}
+        size: {type: integer}
+        value: {description: 反序列化后的缓存值}
+    ServerInfo:
+      type: object
+      properties:
+        cpu: {type: object, additionalProperties: true}
+        memory: {type: object, additionalProperties: true}
+        jvm: {type: object, additionalProperties: true}
+        disk: {type: object, additionalProperties: true}
+        system: {type: object, additionalProperties: true}
+    Job:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        handler: {type: string, description: 实现 JobHandler 的 Bean 名}
+        cron: {type: string}
+        params: {type: string, description: JSON 字符串}
+        status: {type: integer, enum: [0, 1]}
+        concurrent: {type: boolean, description: 是否允许与上次执行并发}
+        misfirePolicy: {type: integer, description: 0 立即补偿 / 1 忽略}
+        retryCount: {type: integer}
+        lastFireTime: {type: string, format: date-time}
+        nextFireTime: {type: string, format: date-time}
+        lastResult: {type: integer, description: 0 成功 / 1 失败}
+        remark: {type: string}
+        createTime: {type: string, format: date-time}
+    JobQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            name: {type: string}
+            handler: {type: string}
+            status: {type: integer, enum: [0, 1]}
+    JobSave:
+      type: object
+      required: [name, handler, cron, status]
+      properties:
+        name: {type: string, maxLength: 60}
+        handler: {type: string, maxLength: 100}
+        cron: {type: string, maxLength: 100}
+        params: {type: string, maxLength: 2000}
+        status: {type: integer, enum: [0, 1]}
+        concurrent: {type: boolean}
+        misfirePolicy: {type: integer, enum: [0, 1]}
+        retryCount: {type: integer, minimum: 0, maximum: 10}
+        remark: {type: string, maxLength: 500}
+    JobLog:
+      type: object
+      properties:
+        id: {type: string}
+        jobId: {type: string}
+        jobName: {type: string}
+        handler: {type: string}
+        startTime: {type: string, format: date-time}
+        endTime: {type: string, format: date-time}
+        costMs: {type: integer}
+        status: {type: integer, description: 0 成功 / 1 失败}
+        result: {type: string}
+        errorMsg: {type: string}
+        traceId: {type: string}
+    JobLogQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            jobId: {type: string}
+            status: {type: integer, enum: [0, 1]}
+            startTime: {type: string, format: date-time}
+            endTime: {type: string, format: date-time}
+    AppVersion:
+      type: object
+      properties:
+        id: {type: string}
+        versionName: {type: string}
+        versionCode: {type: integer}
+        platform: {type: string}
+        downloadUrl: {type: string}
+        wgtEnabled: {type: boolean}
+        wgtDownloadUrl: {type: string}
+        updateContent: {type: string}
+        status: {type: integer, description: 0 草稿 / 1 已发布 / 2 已下线}
+        publishTime: {type: string, format: date-time}
+        createTime: {type: string, format: date-time}
+    AppVersionQuery:
+      allOf:
+        - $ref: '#/components/schemas/PageQuery'
+        - type: object
+          properties:
+            versionName: {type: string}
+            platform: {type: string}
+            status: {type: integer}
+    AppVersionSave:
+      type: object
+      required: [versionName, versionCode, platform, downloadUrl]
+      properties:
+        versionName: {type: string, maxLength: 20}
+        versionCode: {type: integer, minimum: 1}
+        platform: {type: string, maxLength: 10}
+        downloadUrl: {type: string, maxLength: 500}
+        wgtEnabled: {type: boolean}
+        wgtDownloadUrl: {type: string, maxLength: 500}
+        updateContent: {type: string}
+    IdResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: string}
+    StringResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: string}
+    BooleanResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: boolean}
+    CountResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: integer, format: int64}
+    StringListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {type: string}}
+    NumberListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {type: integer}}
+    LoginResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/LoginResult'}
+    AuthProfileResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/AuthProfile'}
+    CaptchaResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/CaptchaChallenge'}
+    CaptchaOptionListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/CaptchaTypeOption'}}
+    ViewTabResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/ViewTab'}
+    ImportResultResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/ImportResult'}
+    UserResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/User'}
+    UserOptionListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/UserOption'}}
+    UserPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/User'}}
+    RoleResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/Role'}
+    RoleListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Role'}}
+    RolePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/Role'}}
+    RoleUserPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/RoleUser'}}
+    MenuResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/Menu'}
+    MenuTreeResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Menu'}}
+    DeptResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/Dept'}
+    DeptTreeResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Dept'}}
+    PostResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/Post'}
+    PostPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/Post'}}
+    PostOptionMapResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: {type: array, items: {$ref: '#/components/schemas/Post'}}
+    DictTypeResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/DictType'}
+    DictTypePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/DictType'}}
+    DictDataListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/DictData'}}
+    DictDataOptionsResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              type: object
+              additionalProperties: {type: array, items: {$ref: '#/components/schemas/DictData'}}
+    NoticeResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/Notice'}
+    NoticePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/Notice'}}
+    NoticeReaderPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/NoticeReader'}}
+    NoticeInboxItemResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/NoticeInboxItem'}
+    NoticeInboxPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/NoticeInboxItem'}}
+    AttachmentResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/Attachment'}
+    AttachmentListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/Attachment'}}
+    AttachmentPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/Attachment'}}
+    AttachmentUploadResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/AttachmentUploadResult'}
+    FastUploadResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/FastUploadResult'}
+    ChunkStartResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/ChunkStartResult'}
+    OperateLogResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/OperateLog'}
+    OperateLogPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/OperateLog'}}
+    LoginLogResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/LoginLog'}
+    LoginLogPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/LoginLog'}}
+    LogTypeListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/LogTypeOption'}}
+    SettingResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: object, additionalProperties: true}
+    PublicSettingsResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/PublicSettings'}
+    LoggedUserListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/LoggedUser'}}
+    CacheGroupListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/CacheGroup'}}
+    CacheKeyInfoResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/CacheKeyInfo'}
+    ServerInfoResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/ServerInfo'}
+    JobResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/Job'}
+    JobPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/Job'}}
+    JobLogPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/JobLog'}}
+    AppVersionResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/AppVersion'}
+    AppVersionPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageResult'
+                - type: object
+                  properties:
+                    records: {type: array, items: {$ref: '#/components/schemas/AppVersion'}}
+  responses:
+    EmptyOk:
+      description: 成功
+      content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}
+    IdOk:
+      description: 成功，data 为新建/目标主键
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    StringOk:
+      description: 成功，data 为字符串
+      content: {application/json: {schema: {$ref: '#/components/schemas/StringResponse'}}}
+    BooleanOk:
+      description: 成功，data 为布尔
+      content: {application/json: {schema: {$ref: '#/components/schemas/BooleanResponse'}}}
+    AvailableOk:
+      description: 成功，data 为是否可用
+      content: {application/json: {schema: {$ref: '#/components/schemas/BooleanResponse'}}}
+    CountOk:
+      description: 成功，data 为计数
+      content: {application/json: {schema: {$ref: '#/components/schemas/CountResponse'}}}
+    StringListOk:
+      description: 成功，data 为字符串数组
+      content: {application/json: {schema: {$ref: '#/components/schemas/StringListResponse'}}}
+    NumberListOk:
+      description: 成功，data 为数字数组
+      content: {application/json: {schema: {$ref: '#/components/schemas/NumberListResponse'}}}
+    LoginOk:
+      description: 登录成功
+      content: {application/json: {schema: {$ref: '#/components/schemas/LoginResponse'}}}
+    AuthProfileOk:
+      description: 会话数据
+      content: {application/json: {schema: {$ref: '#/components/schemas/AuthProfileResponse'}}}
+    CaptchaOk:
+      description: 验证码挑战
+      content: {application/json: {schema: {$ref: '#/components/schemas/CaptchaResponse'}}}
+    CaptchaOptionListOk:
+      description: 验证码类型
+      content: {application/json: {schema: {$ref: '#/components/schemas/CaptchaOptionListResponse'}}}
+    OnceTokenOk:
+      description: 一次性令牌
+      content: {application/json: {schema: {$ref: '#/components/schemas/StringResponse'}}}
+    ViewTabOk:
+      description: 多标签设置结果
+      content: {application/json: {schema: {$ref: '#/components/schemas/ViewTabResponse'}}}
+    UserOk:
+      description: 用户
+      content: {application/json: {schema: {$ref: '#/components/schemas/UserResponse'}}}
+    UserIdOk:
+      description: 成功，data 为用户 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    UserPageOk:
+      description: 用户分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/UserPageResponse'}}}
+    UserOptionListOk:
+      description: 用户选项
+      content: {application/json: {schema: {$ref: '#/components/schemas/UserOptionListResponse'}}}
+    ImportResultOk:
+      description: 导入结果
+      content: {application/json: {schema: {$ref: '#/components/schemas/ImportResultResponse'}}}
+    RoleOk:
+      description: 角色
+      content: {application/json: {schema: {$ref: '#/components/schemas/RoleResponse'}}}
+    RoleIdOk:
+      description: 成功，data 为角色 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    RolePageOk:
+      description: 角色分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/RolePageResponse'}}}
+    RoleListOk:
+      description: 角色列表
+      content: {application/json: {schema: {$ref: '#/components/schemas/RoleListResponse'}}}
+    RoleUserPageOk:
+      description: 角色用户分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/RoleUserPageResponse'}}}
+    MenuOk:
+      description: 菜单
+      content: {application/json: {schema: {$ref: '#/components/schemas/MenuResponse'}}}
+    MenuIdOk:
+      description: 成功，data 为菜单 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    MenuTreeOk:
+      description: 菜单树
+      content: {application/json: {schema: {$ref: '#/components/schemas/MenuTreeResponse'}}}
+    MenuOptionListOk:
+      description: 菜单树选项
+      content: {application/json: {schema: {$ref: '#/components/schemas/MenuTreeResponse'}}}
+    DeptOk:
+      description: 部门
+      content: {application/json: {schema: {$ref: '#/components/schemas/DeptResponse'}}}
+    DeptIdOk:
+      description: 成功，data 为部门 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    DeptTreeOk:
+      description: 部门树
+      content: {application/json: {schema: {$ref: '#/components/schemas/DeptTreeResponse'}}}
+    DeptOptionListOk:
+      description: 部门选项
+      content: {application/json: {schema: {$ref: '#/components/schemas/DeptTreeResponse'}}}
+    PostOk:
+      description: 岗位
+      content: {application/json: {schema: {$ref: '#/components/schemas/PostResponse'}}}
+    PostIdOk:
+      description: 成功，data 为岗位 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    PostPageOk:
+      description: 岗位分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/PostPageResponse'}}}
+    PostOptionMapOk:
+      description: 按部门分组的岗位
+      content: {application/json: {schema: {$ref: '#/components/schemas/PostOptionMapResponse'}}}
+    DictTypeOk:
+      description: 字典类型
+      content: {application/json: {schema: {$ref: '#/components/schemas/DictTypeResponse'}}}
+    DictTypeIdOk:
+      description: 成功，data 为字典类型 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    DictTypePageOk:
+      description: 字典类型分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/DictTypePageResponse'}}}
+    DictDataListOk:
+      description: 字典数据列表
+      content: {application/json: {schema: {$ref: '#/components/schemas/DictDataListResponse'}}}
+    DictDataIdOk:
+      description: 成功，data 为字典数据 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    DictDataOptionsOk:
+      description: 按类型编码分组的字典数据
+      content: {application/json: {schema: {$ref: '#/components/schemas/DictDataOptionsResponse'}}}
+    NoticeOk:
+      description: 公告
+      content: {application/json: {schema: {$ref: '#/components/schemas/NoticeResponse'}}}
+    NoticeIdOk:
+      description: 成功，data 为公告 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    NoticePageOk:
+      description: 公告分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/NoticePageResponse'}}}
+    NoticeReaderPageOk:
+      description: 已读/未读用户分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/NoticeReaderPageResponse'}}}
+    NoticeInboxItemOk:
+      description: 我的通知详情
+      content: {application/json: {schema: {$ref: '#/components/schemas/NoticeInboxItemResponse'}}}
+    NoticeInboxPageOk:
+      description: 我的通知分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/NoticeInboxPageResponse'}}}
+    AttachmentOk:
+      description: 附件
+      content: {application/json: {schema: {$ref: '#/components/schemas/AttachmentResponse'}}}
+    AttachmentPageOk:
+      description: 附件分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/AttachmentPageResponse'}}}
+    AttachmentInfoListOk:
+      description: 附件列表
+      content: {application/json: {schema: {$ref: '#/components/schemas/AttachmentListResponse'}}}
+    AttachmentUploadOk:
+      description: 上传结果
+      content: {application/json: {schema: {$ref: '#/components/schemas/AttachmentUploadResponse'}}}
+    FastUploadOk:
+      description: 秒传结果
+      content: {application/json: {schema: {$ref: '#/components/schemas/FastUploadResponse'}}}
+    ChunkStartOk:
+      description: 分片会话
+      content: {application/json: {schema: {$ref: '#/components/schemas/ChunkStartResponse'}}}
+    OperateLogOk:
+      description: 操作日志
+      content: {application/json: {schema: {$ref: '#/components/schemas/OperateLogResponse'}}}
+    OperateLogPageOk:
+      description: 操作日志分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/OperateLogPageResponse'}}}
+    LoginLogOk:
+      description: 登录日志
+      content: {application/json: {schema: {$ref: '#/components/schemas/LoginLogResponse'}}}
+    LoginLogPageOk:
+      description: 登录日志分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/LoginLogPageResponse'}}}
+    LogTypeListOk:
+      description: 日志类型选项
+      content: {application/json: {schema: {$ref: '#/components/schemas/LogTypeListResponse'}}}
+    SettingOk:
+      description: 配置
+      content: {application/json: {schema: {$ref: '#/components/schemas/SettingResponse'}}}
+    PublicSettingsOk:
+      description: 公开开关
+      content: {application/json: {schema: {$ref: '#/components/schemas/PublicSettingsResponse'}}}
+    LoggedUserListOk:
+      description: 在线用户
+      content: {application/json: {schema: {$ref: '#/components/schemas/LoggedUserListResponse'}}}
+    CacheGroupListOk:
+      description: 缓存分组
+      content: {application/json: {schema: {$ref: '#/components/schemas/CacheGroupListResponse'}}}
+    CacheKeyInfoOk:
+      description: 缓存详情
+      content: {application/json: {schema: {$ref: '#/components/schemas/CacheKeyInfoResponse'}}}
+    ServerInfoOk:
+      description: 服务信息
+      content: {application/json: {schema: {$ref: '#/components/schemas/ServerInfoResponse'}}}
+    JobOk:
+      description: 任务
+      content: {application/json: {schema: {$ref: '#/components/schemas/JobResponse'}}}
+    JobIdOk:
+      description: 成功，data 为任务 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    JobPageOk:
+      description: 任务分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/JobPageResponse'}}}
+    JobLogPageOk:
+      description: 任务日志分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/JobLogPageResponse'}}}
+    AppVersionOk:
+      description: 版本
+      content: {application/json: {schema: {$ref: '#/components/schemas/AppVersionResponse'}}}
+    AppVersionIdOk:
+      description: 成功，data 为版本 id
+      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
+    AppVersionPageOk:
+      description: 版本分页
+      content: {application/json: {schema: {$ref: '#/components/schemas/AppVersionPageResponse'}}}
+    ExcelOk:
+      description: Excel 二进制
+      content:
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema: {type: string, format: binary}
+    BadRequest:
+      description: 参数或校验失败
+      content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}
+    Unauthorized:
+      description: 未认证或登录过期
+      content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}
+    Forbidden:
+      description: 权限不足
+      content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}
+    NotFound:
+      description: 资源不存在
+      content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}
+    Conflict:
+      description: 资源冲突或状态不允许
+      content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}
+    TooManyRequests:
+      description: 触发限流
+      headers:
+        Retry-After:
+          schema: {type: integer}
+          description: 建议重试等待秒数
+      content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}
