@@ -21,34 +21,32 @@
 | `lihua-framework-log` | 操作日志/登录日志注解与 AOP、异步落库、日志查询支撑 | `core`、`data` | `base-log` |
 | `lihua-framework-attachment` | 存储抽象（local/s3）、上传（普通/秒传/分片）、签名下载链接、附件业务绑定 | `core`、`data`、`cache` | `base-attachment` |
 | `lihua-framework-ws` | WS 连接管理、握手鉴权、心跳、Redis pub/sub 广播、消息投递门面 | `core`、`cache`、`security` | `base-ws` + `lihua-websocket` |
-| `lihua-module-system` | 认证接口、个人中心、用户/角色/菜单/部门/岗位、字典管理、设置、公告、附件管理、日志查询、多标签、版本发布 | 全部 `framework-*` | `biz/lihua-system` |
+| `lihua-module-system` | 认证接口、个人中心、工作台聚合、用户/角色/菜单/部门/岗位、字典管理、设置、公告（含定时发布）、附件管理、日志查询、多标签、版本发布 | 全部 `framework-*` | `biz/lihua-system` |
 | `lihua-module-monitor` | 在线用户、缓存监控、服务监控 | `framework-core`、`cache`、`security` | `biz/lihua-monitor` |
-| `lihua-module-job` | 调度内核、任务与任务日志管理、`JobHandler` 注册表 | `framework-core`、`data`、`log` | `base-job`（原先仅壳） |
 
-模块数：1 + 9 + 3 = 13（旧：1 + 14 + 2 + 1 = 18）。
+模块数：1 + 9 + 2 = 12（旧：1 + 14 + 2 + 1 = 18）。定时任务管理保持 snail-job 外链，不设后端模块。
 
 ### 依赖矩阵
 
-| 依赖方 \ 被依赖 | core | web | data | cache | security | dict | log | attach | ws | system | monitor | job |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| core | - | | | | | | | | | | | |
-| web | ✓ | - | | | | | | | | | | |
-| data | ✓ | | - | | | | | | | | | |
-| cache | ✓ | | | - | | | | | | | | |
-| security | ✓ | | ✓ | ✓ | - | | | | | | | |
-| dict | ✓ | | ✓ | ✓ | | - | | | | | | |
-| log | ✓ | | ✓ | | | | - | | | | | |
-| attachment | ✓ | | ✓ | ✓ | | | | - | | | | |
-| ws | ✓ | | | ✓ | ✓ | | | | - | | | |
-| system | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | - | | |
-| monitor | ✓ | | | ✓ | ✓ | | | | | | - | |
-| job | ✓ | | ✓ | | | | ✓ | | | | | - |
-| admin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 依赖方 \ 被依赖 | core | web | data | cache | security | dict | log | attach | ws | system | monitor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| core | - | | | | | | | | | | |
+| web | ✓ | - | | | | | | | | | |
+| data | ✓ | | - | | | | | | | | |
+| cache | ✓ | | | - | | | | | | | |
+| security | ✓ | | ✓ | ✓ | - | | | | | | |
+| dict | ✓ | | ✓ | ✓ | | - | | | | | |
+| log | ✓ | | ✓ | | | | - | | | | |
+| attachment | ✓ | | ✓ | ✓ | | | | - | | | |
+| ws | ✓ | | | ✓ | ✓ | | | | - | | |
+| system | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | - | |
+| monitor | ✓ | | | ✓ | ✓ | | | | | | - |
+| admin | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 规则：
 
 - `framework-core` 不允许依赖任何其他自有模块（否则环）。
-- `module-*` 之间**零 Maven 依赖**。平台数据（当前用户、部门、角色）经 `LoginUserContext` 获取；跨模块副作用走 Spring 事件（例如 `module-job` 发布 `JobFailedEvent`，`module-system` 监听后发公告/消息）。
+- `module-*` 之间**零 Maven 依赖**。平台数据（当前用户、部门、角色）经 `LoginUserContext` 获取；跨模块副作用走 Spring 事件（例如公告发布后 `module-system` 发布 `NoticePublishedEvent`，`framework-ws` 监听后推送）。
 - 若某能力被两个业务模块同时需要（如「给用户发站内信」），下沉到 `framework-core` 的接口 + `module-system` 的实现，通过事件调用，而不是让两个模块互相依赖。
 
 ## 3. 后端目录结构
@@ -124,7 +122,7 @@ lihua-next/
 │   │       │   └── event/
 │   │       └── resources/mapper/            # XML 放 resources，按模块分目录
 │   ├── lihua-module-monitor/
-│   └── lihua-module-job/
+│   └── (无 job 模块：任务菜单指向 snail-job 外链)
 ├── deploy/
 │   ├── db/schema.sql                        # 建库脚本（见 04）
 │   ├── docker/compose.yaml
@@ -155,18 +153,18 @@ lihua-web/
     │   ├── request.ts                  # axios 实例 + 双通道错误归一 + token 注入
     │   ├── generated/schema.d.ts       # openapi-typescript 生成，只读
     │   ├── system/
-    │   │   ├── auth.ts  profile.ts  user.ts  role.ts  menu.ts
+    │   │   ├── auth.ts  profile.ts  dashboard.ts  user.ts  role.ts  menu.ts
     │   │   ├── dept.ts  post.ts  dict.ts  notice.ts
     │   │   └── attachment.ts  log.ts  setting.ts  view-tab.ts
     │   └── monitor/
-    │       ├── logged-user.ts  cache.ts  server.ts  job.ts
-    ├── components/                     # 通用业务组件（dict-tag、user-select、attachment-upload…）
+    │       ├── logged-user.ts  cache.ts  server.ts
+    ├── components/                     # 通用业务组件（dict-tag、user-select、attachment-upload、lock-screen…）
     ├── composables/                    # useTable、usePermission、useDict、useDownload
     ├── directives/
     │   └── perm.ts                     # v-perm="'system:user:create'"
     ├── layout/                         # 侧边栏、顶栏、多标签、内容区
     ├── router/
-    │   ├── index.ts                    # 静态路由（登录、首页、错误页）
+    │   ├── index.ts                    # 静态路由（登录、工作台、错误页）
     │   ├── static-routes.ts
     │   ├── dynamic.ts                  # 后端 routers → RouteRecordRaw
     │   └── guards.ts                   # 登录态、权限、标题、进度条
@@ -178,9 +176,9 @@ lihua-web/
     │   ├── download.ts  validate.ts  web-socket.ts  tree.ts
     ├── views/
     │   ├── login/
-    │   ├── index/
-    │   ├── system/{user,role,menu,dept,post,dict,notice,attachment,log,setting,profile}/
-    │   ├── monitor/{logged-user,cache,server,job}/
+    │   ├── dashboard/                  # 运营工作台（替代旧技术栈卡片首页）
+    │   ├── system/{user,role,menu,dept,post,dict,notice,attachment,app-version,log,setting,profile}/
+    │   ├── monitor/{logged-user,cache,server}/
     │   └── error/
     ├── App.vue
     └── main.ts
@@ -220,7 +218,7 @@ lihua-web/
 | `lihua-base-log` | `framework-log` | 沿用 |
 | `lihua-base-attachment` | `framework-attachment` | 重写存储抽象 |
 | `lihua-base-ws` + `lihua-websocket` | `framework-ws` | 合并，连接层与消息面同模块 |
-| `lihua-base-job` | `module-job` | 由壳改为内置调度实现 |
+| `lihua-base-job` | 移除 | 保持 snail-job 外链，不建后端模块；公告到点发布等内部定时放进 `module-system/schedule` |
 | `lihua-biz/lihua-system` | `module-system` | 沿用领域模型，接口 REST 化 |
 | `lihua-biz/lihua-monitor` | `module-monitor` | 沿用 |
 | `lihua-web/src/api/**/type/*.ts` | `src/api/generated` | 删除手写类型，改生成 |
@@ -232,6 +230,6 @@ lihua-web/
 1. 是横切能力（缓存、日志、安全、附件、WS、Excel）？→ 在 `lihua-framework-*` 对应模块扩展，不新建模块。
 2. 是平台自身业务（用户、角色、菜单、公告…）？→ `lihua-module-system`。
 3. 是监控/运维视角？→ `lihua-module-monitor`。
-4. 是调度相关？→ `lihua-module-job`。
+4. 是调度相关？→ 业务任务配置到 snail-job（外部系统，菜单外链）；平台内部定时放 `module-system/schedule`，不新建模块。
 5. 是独立业务域（如工单、订单）？→ 新建 `lihua-module-{domain}`，只依赖 `framework-*`，在父 POM 与 `lihua-admin` 各登记一行。
 6. 需要被两个以上业务模块使用？→ 接口下沉 `framework-core`，实现留在拥有数据的模块，用 Spring 事件或门面接口调用。

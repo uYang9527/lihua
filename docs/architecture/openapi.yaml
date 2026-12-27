@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
   title: LiHua Next Admin API
-  version: 0.9.0-draft
+  version: 1.0.0
   description: |
-    新一代后台管理系统管理端接口契约（草案）。
+    新一代后台管理系统管理端接口契约（**v1.0.0 冻结版**，2026-12-27）。
 
     - 统一前缀 `/api/v1`，JSON 字段 camelCase，主键为字符串雪花 ID，时间为 ISO-8601 带时区。
     - 响应统一 `{code,msg,data,traceId}`；HTTP 状态码与 `code` 同源，业务语义码使用 1xxx 段。
-    - 每个 operation 的 `x-permission` 为权限标识；`anonymous` 表示免登录。
+    - 每个 operation 的 `x-permission` 为权限标识；`anonymous` 表示免登录，`authenticated` 表示仅需登录。
+    - **写操作一律按 perms 鉴权**（`hasAuthority`），前端按钮权限与后端注解使用同一标识。
     - 契约变更流程见 docs/architecture/03-api-contract.md 第 11 节。
   contact:
     name: 架构组
@@ -21,6 +22,8 @@ tags:
     description: 登录、注册、验证码、会话
   - name: Profile
     description: 个人中心与会话数据
+  - name: Dashboard
+    description: 运营工作台聚合指标
   - name: User
     description: 用户管理
   - name: Role
@@ -45,8 +48,6 @@ tags:
     description: 系统配置
   - name: Monitor
     description: 在线用户、缓存、服务监控
-  - name: Job
-    description: 定时任务
   - name: AppVersion
     description: App 版本发布（P1 可选）
 security:
@@ -144,11 +145,52 @@ paths:
   /auth/reload:
     post:
       tags: [Auth]
-      summary: 重新装配当前会话（权限变更后刷新）
+      summary: 重新装配当前会话并返回最新路由与权限（权限变更后刷新）
       x-permission: authenticated
       responses:
         '200':
+          $ref: '#/components/responses/AuthProfileOk'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/unlock:
+    post:
+      tags: [Auth]
+      summary: 锁屏解锁（校验当前账号密码）
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnlockRequest'
+      responses:
+        '200':
           $ref: '#/components/responses/EmptyOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      summary: 运营工作台聚合指标
+      description: |
+        一次返回工作台所需指标，避免前端并发拼装 user/page、log/login/page、loggedUser、notice/unread/count。
+        - 聚合指标对所有登录用户开放；
+        - `recentLogins` 仅当调用方拥有 `system:log:read` 时返回，否则为空数组。
+      x-permission: authenticated
+      parameters:
+        - name: trendDays
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 7
+            maximum: 30
+            default: 7
+      responses:
+        '200':
+          $ref: '#/components/responses/DashboardSummaryOk'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /profile:
@@ -227,6 +269,26 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/DeptOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /profile/sessions:
+    get:
+      tags: [Profile]
+      summary: 我的登录设备（P1）
+      x-permission: authenticated
+      responses:
+        '200':
+          $ref: '#/components/responses/SessionListOk'
+  /profile/sessions/{cacheKey}:
+    delete:
+      tags: [Profile]
+      summary: 下线我的指定设备（P1）
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/CacheKeyPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
         '404':
           $ref: '#/components/responses/NotFound'
   /system/view-tabs/{menuId}:
@@ -1373,6 +1435,26 @@ paths:
           $ref: '#/components/responses/AttachmentOk'
         '404':
           $ref: '#/components/responses/NotFound'
+  /system/attachments/{id}/preview:
+    get:
+      tags: [Attachment]
+      summary: 附件在线预览地址（P1，inline 短链）
+      x-permission: authenticated
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: expireSeconds
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 60
+            maximum: 2592000
+            default: 600
+      responses:
+        '200':
+          $ref: '#/components/responses/PreviewInfoOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /system/attachments/{id}/url:
     get:
       tags: [Attachment]
@@ -1862,120 +1944,6 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/ServerInfoOk'
-  /monitor/jobs/page:
-    post:
-      tags: [Job]
-      summary: 任务分页
-      x-permission: monitor:job:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JobQuery'
-      responses:
-        '200':
-          $ref: '#/components/responses/JobPageOk'
-  /monitor/jobs:
-    post:
-      tags: [Job]
-      summary: 新增任务
-      x-permission: monitor:job:create
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JobSave'
-      responses:
-        '200':
-          $ref: '#/components/responses/JobIdOk'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-    delete:
-      tags: [Job]
-      summary: 批量删除任务
-      x-permission: monitor:job:delete
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IdList'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-  /monitor/jobs/{id}:
-    get:
-      tags: [Job]
-      summary: 任务详情
-      x-permission: monitor:job:read
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '200':
-          $ref: '#/components/responses/JobOk'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    put:
-      tags: [Job]
-      summary: 编辑任务
-      x-permission: monitor:job:update
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JobSave'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-  /monitor/jobs/{id}/status:
-    put:
-      tags: [Job]
-      summary: 启用/停用任务
-      x-permission: monitor:job:update
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StatusUpdate'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-  /monitor/jobs/{id}/run:
-    post:
-      tags: [Job]
-      summary: 立即执行一次
-      x-permission: monitor:job:run
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /monitor/job-logs/page:
-    post:
-      tags: [Job]
-      summary: 任务日志分页
-      x-permission: monitor:job:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JobLogQuery'
-      responses:
-        '200':
-          $ref: '#/components/responses/JobLogPageOk'
   /system/app-versions/page:
     post:
       tags: [AppVersion]
@@ -2643,7 +2611,8 @@ components:
         title: {type: string}
         type: {type: integer, description: 1 通知 / 2 公告}
         priority: {type: integer, description: 0 普通 / 1 重要 / 2 紧急}
-        status: {type: integer, description: 0 草稿 / 1 已发布 / 2 已撤回}
+        status: {type: integer, description: 0 草稿 / 1 已发布 / 2 已撤回 / 3 待发布（定时）}
+        scheduledPublishTime: {type: string, format: date-time, description: 定时发布时间，status=3 时必填}
         scopeType: {type: integer, description: 0 全员 / 1 部门 / 2 角色 / 3 用户}
         targetIds:
           type: array
@@ -2678,6 +2647,7 @@ components:
           items: {type: string}
         content: {type: string}
         icon: {type: string, maxLength: 100}
+        scheduledPublishTime: {type: string, format: date-time, description: 传入则进入待发布状态（status=3），由平台内部调度到点发布}
         remark: {type: string, maxLength: 500}
     NoticeInboxItem:
       type: object
@@ -2913,67 +2883,6 @@ components:
         jvm: {type: object, additionalProperties: true}
         disk: {type: object, additionalProperties: true}
         system: {type: object, additionalProperties: true}
-    Job:
-      type: object
-      properties:
-        id: {type: string}
-        name: {type: string}
-        handler: {type: string, description: 实现 JobHandler 的 Bean 名}
-        cron: {type: string}
-        params: {type: string, description: JSON 字符串}
-        status: {type: integer, enum: [0, 1]}
-        concurrent: {type: boolean, description: 是否允许与上次执行并发}
-        misfirePolicy: {type: integer, description: 0 立即补偿 / 1 忽略}
-        retryCount: {type: integer}
-        lastFireTime: {type: string, format: date-time}
-        nextFireTime: {type: string, format: date-time}
-        lastResult: {type: integer, description: 0 成功 / 1 失败}
-        remark: {type: string}
-        createTime: {type: string, format: date-time}
-    JobQuery:
-      allOf:
-        - $ref: '#/components/schemas/PageQuery'
-        - type: object
-          properties:
-            name: {type: string}
-            handler: {type: string}
-            status: {type: integer, enum: [0, 1]}
-    JobSave:
-      type: object
-      required: [name, handler, cron, status]
-      properties:
-        name: {type: string, maxLength: 60}
-        handler: {type: string, maxLength: 100}
-        cron: {type: string, maxLength: 100}
-        params: {type: string, maxLength: 2000}
-        status: {type: integer, enum: [0, 1]}
-        concurrent: {type: boolean}
-        misfirePolicy: {type: integer, enum: [0, 1]}
-        retryCount: {type: integer, minimum: 0, maximum: 10}
-        remark: {type: string, maxLength: 500}
-    JobLog:
-      type: object
-      properties:
-        id: {type: string}
-        jobId: {type: string}
-        jobName: {type: string}
-        handler: {type: string}
-        startTime: {type: string, format: date-time}
-        endTime: {type: string, format: date-time}
-        costMs: {type: integer}
-        status: {type: integer, description: 0 成功 / 1 失败}
-        result: {type: string}
-        errorMsg: {type: string}
-        traceId: {type: string}
-    JobLogQuery:
-      allOf:
-        - $ref: '#/components/schemas/PageQuery'
-        - type: object
-          properties:
-            jobId: {type: string}
-            status: {type: integer, enum: [0, 1]}
-            startTime: {type: string, format: date-time}
-            endTime: {type: string, format: date-time}
     AppVersion:
       type: object
       properties:
@@ -3378,34 +3287,6 @@ components:
         - type: object
           properties:
             data: {$ref: '#/components/schemas/ServerInfo'}
-    JobResponse:
-      allOf:
-        - $ref: '#/components/schemas/ApiResponse'
-        - type: object
-          properties:
-            data: {$ref: '#/components/schemas/Job'}
-    JobPageResponse:
-      allOf:
-        - $ref: '#/components/schemas/ApiResponse'
-        - type: object
-          properties:
-            data:
-              allOf:
-                - $ref: '#/components/schemas/PageResult'
-                - type: object
-                  properties:
-                    records: {type: array, items: {$ref: '#/components/schemas/Job'}}
-    JobLogPageResponse:
-      allOf:
-        - $ref: '#/components/schemas/ApiResponse'
-        - type: object
-          properties:
-            data:
-              allOf:
-                - $ref: '#/components/schemas/PageResult'
-                - type: object
-                  properties:
-                    records: {type: array, items: {$ref: '#/components/schemas/JobLog'}}
     AppVersionResponse:
       allOf:
         - $ref: '#/components/schemas/ApiResponse'
@@ -3423,6 +3304,100 @@ components:
                 - type: object
                   properties:
                     records: {type: array, items: {$ref: '#/components/schemas/AppVersion'}}
+    UnlockRequest:
+      type: object
+      required: [password]
+      properties:
+        password: {type: string, maxLength: 64}
+    SessionInfo:
+      type: object
+      properties:
+        cacheKey: {type: string}
+        ip: {type: string}
+        region: {type: string}
+        browser: {type: string}
+        os: {type: string}
+        clientType: {type: string}
+        loginTime: {type: string, format: date-time}
+        lastAccessTime: {type: string, format: date-time}
+        current: {type: boolean, description: 是否为当前会话}
+    DashboardStats:
+      type: object
+      required: [userTotal, userEnabled, onlineUsers, todayLoginCount, unreadNoticeCount]
+      properties:
+        userTotal: {type: integer, format: int64}
+        userEnabled: {type: integer, format: int64}
+        userDisabled: {type: integer, format: int64}
+        onlineUsers: {type: integer}
+        todayLoginCount: {type: integer}
+        todayLoginFailCount: {type: integer}
+        todayOperateCount: {type: integer}
+        unreadNoticeCount: {type: integer}
+    LoginTrendPoint:
+      type: object
+      required: [date, success, fail]
+      properties:
+        date: {type: string, format: date}
+        success: {type: integer}
+        fail: {type: integer}
+    RecentLogin:
+      type: object
+      properties:
+        username: {type: string}
+        nickname: {type: string}
+        ip: {type: string}
+        region: {type: string}
+        loginTime: {type: string, format: date-time}
+        status: {type: integer, description: 0 成功 / 1 失败}
+    NoticeBrief:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        type: {type: integer}
+        priority: {type: integer}
+        releaseTime: {type: string, format: date-time}
+        read: {type: boolean}
+    DashboardSummary:
+      type: object
+      required: [stats, loginTrend, recentLogins, latestNotices]
+      properties:
+        stats: {$ref: '#/components/schemas/DashboardStats'}
+        loginTrend:
+          type: array
+          items: {$ref: '#/components/schemas/LoginTrendPoint'}
+        recentLogins:
+          type: array
+          items: {$ref: '#/components/schemas/RecentLogin'}
+          description: 无 system:log:read 权限时为空数组
+        latestNotices:
+          type: array
+          items: {$ref: '#/components/schemas/NoticeBrief'}
+    PreviewInfo:
+      type: object
+      required: [url, contentType]
+      properties:
+        url: {type: string, description: inline 预览短链}
+        contentType: {type: string}
+        expireSeconds: {type: integer}
+    SessionListResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {type: array, items: {$ref: '#/components/schemas/SessionInfo'}}
+    DashboardSummaryResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/DashboardSummary'}
+    PreviewInfoResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          properties:
+            data: {$ref: '#/components/schemas/PreviewInfo'}
   responses:
     EmptyOk:
       description: 成功
@@ -3619,18 +3594,6 @@ components:
     ServerInfoOk:
       description: 服务信息
       content: {application/json: {schema: {$ref: '#/components/schemas/ServerInfoResponse'}}}
-    JobOk:
-      description: 任务
-      content: {application/json: {schema: {$ref: '#/components/schemas/JobResponse'}}}
-    JobIdOk:
-      description: 成功，data 为任务 id
-      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
-    JobPageOk:
-      description: 任务分页
-      content: {application/json: {schema: {$ref: '#/components/schemas/JobPageResponse'}}}
-    JobLogPageOk:
-      description: 任务日志分页
-      content: {application/json: {schema: {$ref: '#/components/schemas/JobLogPageResponse'}}}
     AppVersionOk:
       description: 版本
       content: {application/json: {schema: {$ref: '#/components/schemas/AppVersionResponse'}}}
@@ -3645,6 +3608,15 @@ components:
       content:
         application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
           schema: {type: string, format: binary}
+    SessionListOk:
+      description: 我的登录设备
+      content: {application/json: {schema: {$ref: '#/components/schemas/SessionListResponse'}}}
+    DashboardSummaryOk:
+      description: 工作台指标
+      content: {application/json: {schema: {$ref: '#/components/schemas/DashboardSummaryResponse'}}}
+    PreviewInfoOk:
+      description: 在线预览地址
+      content: {application/json: {schema: {$ref: '#/components/schemas/PreviewInfoResponse'}}}
     BadRequest:
       description: 参数或校验失败
       content: {application/json: {schema: {$ref: '#/components/schemas/ApiResponse'}}}

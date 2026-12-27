@@ -41,7 +41,6 @@ erDiagram
   SYS_USER ||--o{ SYS_USER_NOTICE : ""
   SYS_USER ||--o{ SYS_VIEW_TAB : ""
   SYS_MENU ||--o{ SYS_VIEW_TAB : ""
-  SYS_JOB ||--o{ SYS_JOB_LOG : ""
 ```
 
 ## 3. 表清单与职责
@@ -59,17 +58,17 @@ erDiagram
 | 9 | `sys_role_menu` | 角色-菜单（含按钮权限） | PK(`role_id`,`menu_id`)；`idx_menu_id` |
 | 10 | `sys_dict_type` | 字典类型（普通/树形） | `uk_code` |
 | 11 | `sys_dict_data` | 字典项 | `uk_type_value`(`dict_type_code`,`value`)；`idx_type_code` |
-| 12 | `sys_setting` | 配置项（JSON） | PK(`setting_key`) |
-| 13 | `sys_notice` | 通知公告主体 | `idx_status_type`、`idx_release_time` |
+| 12 | `sys_setting` | 配置项（JSON，按 `group_code` 分组） | PK(`setting_key`) |
+| 13 | `sys_notice` | 通知公告主体（支持定时发布） | `idx_status_type`、`idx_scheduled_publish`、`idx_release_time` |
 | 14 | `sys_notice_target` | 公告受众（部门/角色/用户） | PK(`notice_id`,`target_type`,`target_id`) |
 | 15 | `sys_user_notice` | 用户已读/星标 | PK(`user_id`,`notice_id`)；`idx_notice_id` |
 | 16 | `sys_attachment` | 附件元数据（物理文件在存储层） | `idx_md5`、`idx_business_code`、`idx_create_time` |
 | 17 | `sys_login_log` | 登录审计 | `idx_login_time`、`idx_username` |
 | 18 | `sys_operate_log` | 操作审计（含 traceId、耗时） | `idx_create_time`、`idx_username`、`idx_trace_id` |
 | 19 | `sys_view_tab` | 多标签固定/收藏 | PK(`user_id`,`menu_id`) |
-| 20 | `sys_job` | 定时任务定义 | `idx_status_next_fire`；`version` 乐观锁 |
-| 21 | `sys_job_log` | 任务执行日志 | `idx_job_id_start_time`、`idx_start_time` |
-| 22 | `sys_app_version` | App 版本发布（P1 可选） | `uk_platform_version` |
+| 20 | `sys_app_version` | App 版本发布（P1） | `uk_platform_version` |
+
+> 定时任务管理沿用 snail-job，**不建 `sys_job` / `sys_job_log`**；公告到点发布与日志清理属于平台内部定时，无独立表。
 
 ## 4. 关键设计说明
 
@@ -104,7 +103,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 
 ### 4.4 配置
 
-- `sys_setting` 是 key-value + JSON：`CaptchaSetting`、`DefaultPasswordSetting`、`SignUpSetting`、`GrayModelSetting`、`SameAccountLoginSetting`、`IntervalUpdatePasswordSetting`、`RestrictAccessIpSetting`。
+- `sys_setting` 是 key-value + JSON：`CaptchaSetting`、`DefaultPasswordSetting`、`SignUpSetting`、`GrayModelSetting`、`SameAccountLoginSetting`、`IntervalUpdatePasswordSetting`、`RestrictAccessIpSetting`；`group_code`（`auth` / `security` / `system`）支撑 P1 设置分组页，无需再改表。
 - 读取路径：本地 Caffeine（TTL 5 分钟）→ Redis → DB；保存后主动失效并广播（多实例经 Redis pub/sub）。
 - 公开开关只暴露 `captchaEnabled`、`signUpEnabled`、`grayMode` 与验证码类型，不泄露 IP 白名单、默认密码等敏感配置。
 
@@ -113,6 +112,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 - 受众模型由旧版单一 `user_scope` 升级为 `sys_notice_target`：`target_type` 0 全员（不写行）、1 部门、2 角色、3 用户；发布时展开为 `sys_user_notice` 行（或查询时按受众实时计算，二选一，建议发布时物化，避免每次查询多表 union）。
 - `sys_user_notice` 主键 `(user_id, notice_id)` 天然去重；`read_flag`/`star_flag` 用 `tinyint`。
 - 撤回只改 `sys_notice.status`，已读记录保留；收件箱查询始终带 `status = 1`。
+- 定时发布：`scheduled_publish_time` + `status = 3 待发布`；平台内部调度每 60 秒执行 `UPDATE ... SET status = 1, release_time = NOW(3) WHERE status = 3 AND scheduled_publish_time <= NOW(3)`，条件更新天然幂等，多实例不会重复发布。
 
 ### 4.6 附件
 
@@ -122,15 +122,15 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 
 ### 4.7 日志
 
-- 操作日志与登录日志**物理删除**（页面支持批量删除/清空），不设 `del_flag`，避免日志表膨胀与「删了还在查」的困惑；日志保留策略由定时任务按 `create_time` 清理（操作/登录 180 天、任务日志 90 天）。
+- 操作日志与登录日志**物理删除**（页面支持批量删除/清空），不设 `del_flag`，避免日志表膨胀与「删了还在查」的困惑；日志保留策略由平台内部定时任务按 `create_time` 清理（操作/登录日志 180 天）。
 - 必带 `trace_id`，与响应体 `traceId` 一致，支持从用户报障反查；`params`/`result` 入库前截断（默认 2000 字符）并脱敏。
 - 数据量大时按月 RANGE 分区：分区键必须进主键，届时主键调整为 `(id, create_time)`；本期不预先分区，保留升级路径。
 
-### 4.8 定时任务
+### 4.8 定时能力边界
 
-- `sys_job` 保存 cron、处理器 Bean 名（白名单）、参数 JSON、并发策略、失败重试；`version` 用于 DB 抢占的乐观锁。
-- 抢占 SQL 形态：`UPDATE sys_job SET next_fire_time = ?, last_fire_time = ?, version = version + 1 WHERE id = ? AND next_fire_time = ? AND version = ?`，受影响行数为 1 才执行，保证多实例不重复触发。
-- `sys_job_log` 每次执行一行，失败记录 `error_msg` 与 `trace_id`；连续失败 5 次自动停用任务并发系统消息。
+- 业务定时任务（报表、同步等）由外部 **snail-job** 调度，系统菜单只保留外链（`sys_menu.menu_type=link`），本系统不存任务定义、不提供任务管理端点。
+- 平台内部定时用 Spring `TaskScheduler`，清单固定在代码：公告到点发布（每分钟）、操作/登录日志保留清理（每日）、附件过期分片清理（每日）。不建任务表，执行记录只进应用日志。
+- 公告发布用条件更新保证幂等；清理任务按主键分页批量删除，避免长事务与锁表。
 
 ## 5. 建库脚本与版本管理
 
@@ -139,7 +139,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
   - 启动时自动校验并执行，失败即中止启动（避免半升级状态）；
   - `V1__init.sql` 即本文 DDL，后续变更只追加新版本，不改历史脚本；
   - 生产执行前用 `flyway:info` 核对，禁止手工改已执行脚本（校验和不一致会阻断）。
-- 种子数据与结构脚本分离：`V1` 保证「能登录、能进首页、能管理用户/角色/菜单」，并内置产品页面菜单与核心字典（与 03 文档权限清单一致）；`V2__seed.sql` 用于补充业务字典、演示公告/附件/任务日志等示例数据。
+- 种子数据与结构脚本分离：`V1` 保证「能登录、能进首页、能管理用户/角色/菜单」，并内置产品页面菜单与核心字典（与 03 文档权限清单一致）；`V2__seed.sql` 用于补充业务字典、演示公告/附件等示例数据。
 
 ## 6. 初始化账号
 

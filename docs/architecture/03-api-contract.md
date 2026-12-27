@@ -1,8 +1,8 @@
 # 03 接口契约
 
-> 契约版本：**v0.9.0-draft**（机器可读文件：[openapi.yaml](./openapi.yaml)）
-> 冻结条件：原型设计师确认页面范围与字段后，由架构师发布 v1.0.0 并通知前后端；冻结后新增走「只增不改」，破坏性变更走第 11 节流程。
-> 适用端：`lihua-web`（管理端）。移动端 `/app/**` 不在本期范围，前缀保留但不实现。
+> 契约版本：**v1.0.0（2026-12-27 冻结）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.0`）
+> 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1。
+> 冻结后新增走「只增不改」，破坏性变更走第 11 节流程；移动端 `/app/**`、数据级（部门）权限、旧库迁移仍为扩展点，不纳入 v1.0.0。
 
 ## 1. 传输与通用约定
 
@@ -51,6 +51,17 @@
   "traceId": "7f3c1a9e2b4d4e10"
 }
 ```
+
+## 1.1 与原型 v1.0 对齐结论（C1–C6）
+
+| 编号 | 冻结结论 | 落地方式 |
+| --- | --- | --- |
+| C1 | 写接口一律按 perms 鉴权 | 所有管理类非 GET operation 挂 `@PreAuthorize("hasAuthority('<perms>')")`；管理类读接口同样要求 `read` perms；仅认证类（auth、profile、dashboard、inbox、view-tabs、sessions、附件回显/下载链接/业务解绑）只需登录。缺权限统一 403。 |
+| C2 | 权限变更后的刷新口径 | 前端收到 WS `PERMISSION_CHANGED` 或点击「数据更新」后调用 `POST /auth/reload`（对应原型 `system/auth/reloadData`）；服务端按库重新装配会话并**返回最新 `AuthProfile`**；前端替换 user/permission store、重建动态路由、清理失效标签；**不退出登录、不更换 token**（剩余有效期 < 15m 时响应头照常续期），`permissionUpdate` 复位。 |
+| C3 | 工作台聚合接口 | 新增 `GET /dashboard/summary?trendDays=7`，一次返回统计卡片、登录趋势、最新公告、最近登录，替代原型用 `user/page` + `log/login/page` + `loggedUser` + `notice/unread/count` 四请求拼装；`recentLogins` 仅在调用方有 `system:log:read` 时返回，否则 `[]`。 |
+| C4 | 公告定时发布 | 支持。`NoticeSave.scheduledPublishTime` 传入即进入 `status=3 待发布`；平台内部调度每 60 秒扫描 `status=3 AND scheduled_publish_time <= now()`，以条件更新置为已发布并写 `release_time`，提交后 WS 推送。不依赖 snail-job，无需在外部调度中心配置。 |
+| C5 | perms 命名补齐 | 全量 56 个（MVP 51 + P1 App 版本 5），见 5.1；动作词表固定 kebab-case。原型文案映射：`resetPwd`→`reset-password`、`forceLogout`→`force-logout`、`assignMenu`→`assign-menu`、`assignUser`→`assign-user`。菜单按钮种子按词表生成。 |
+| C6 | 附件分片与签名有效期 | 普通上传单文件 ≤100MB；分片固定 5MB（可配 1–20MB），单文件 ≤2GB、分片数 ≤400；私密签名 URL 默认 3600 秒、最小 60 秒、最大 30 天；在线预览短链默认 600 秒；公开附件 `path=` 链接长期有效但校验行级 `isPublic`。 |
 
 ## 2. 鉴权与会话
 
@@ -102,7 +113,10 @@
 | `POST /auth/logout` | 删除当前 `jti` 会话并记登录日志；幂等，已失效 token 调用同样返回 200 |
 | 强退（管理员） | 由 `DELETE /monitor/logged-users` 触发；被强退端收到 WS `FORCE_LOGOUT` |
 | `GET /auth/once-token` | 返回 60 秒有效的一次性令牌，用于重置密码、删除角色等高风险操作，放在 `X-Once-Token` 头 |
-| `POST /auth/reload` | 重新装配当前会话（权限变更后前端「数据更新」按钮调用） |
+| `POST /auth/reload` | 重新装配当前会话并返回最新 `AuthProfile`（对应原型 `system/auth/reloadData`），用于权限变更后的「数据更新」；不登出、不换 token |
+| `POST /auth/unlock` | 锁屏解锁：校验当前账号密码，成功返回 200；锁屏状态由前端本地维护，服务端只做密码校验与限流 |
+| `GET /profile/sessions` | 我的登录设备（P1）：列出本人所有 `jti` 会话，标记当前设备 |
+| `DELETE /profile/sessions/{cacheKey}` | 下线本人指定设备（P1）；不支持删除他人会话，管理员走强退端点 |
 
 ### 2.4 匿名白名单
 
@@ -161,8 +175,9 @@
 | 1019 | 400 | 任务处理器不存在 | 定时任务保存/手动执行 |
 | 1020 | 409 | 任务正在执行 | 手动触发 |
 | 1021 | 403 | 一次性令牌无效或已使用 | 高风险操作 |
+| 1022 | 400 | 定时发布时间必须晚于当前时间 | 公告定时发布 |
 
-- 错误码只增不改；新增需在 `openapi.yaml` 的 `x-error-codes` 与本节同步，并通知前端。
+- 错误码只增不改；新增需同步本文档、`openapi.yaml` 对应响应说明与前端错误码映射表，并通知前端。
 - 后端禁止把异常堆栈、SQL、表名放进 `msg`。
 
 ## 5. 权限标识规范
@@ -195,18 +210,27 @@
 | 附件 | `system:attachment:read` / `upload` / `delete` | 业务组件上传需 `upload` |
 | 日志 | `system:log:read` / `delete` / `export` | 操作日志与登录日志共用 |
 | 设置 | `system:setting:read` / `update` | |
-| 版本 | `system:app-version:read` / `create` / `update` / `delete` / `publish` | P1 可选 |
+| 版本 | `system:app-version:read` / `create` / `update` / `delete` / `publish` | P1 |
 | 在线用户 | `monitor:logged-user:read` / `monitor:logged-user:force-logout` | |
 | 缓存 | `monitor:cache:read` / `monitor:cache:delete` | |
 | 服务 | `monitor:server:read` | |
-| 任务 | `monitor:job:read` / `create` / `update` / `delete` / `run` | |
 
-说明：字典数据读取、当前用户信息、个人中心、多标签、通知收件箱不需要权限标识（登录即可）。
+统计：MVP 51 个（system 46 + monitor 5）；P1 App 版本 5 个；合计 56 个，与 `openapi.yaml` 的 `x-permission` 集合一致。
+
+说明：字典数据读取、当前用户信息、个人中心、多标签、通知收件箱、工作台聚合、我的登录设备不需要权限标识（登录即可）。定时任务管理沿用 snail-job 外链，**不定义 `monitor:job:*` 权限**。
 
 ## 6. 端点清单
 
 > 「旧端点」列为参考仓实际路径，用于对照与迁移评估；新系统不保留旧路径。
 > 权限列写「登录」表示仅需认证。
+
+### 6.0 工作台
+
+| 方法 | 路径 | 权限 | 说明 | 旧端点 |
+| --- | --- | --- | --- | --- |
+| GET | `/dashboard/summary` | 登录 | 工作台聚合：统计卡片、登录趋势（`trendDays` 7–30）、最新公告、最近登录 | 原型由 4 个接口拼装 |
+
+> 聚合指标对所有登录用户开放；`recentLogins` 仅当调用方拥有 `system:log:read` 时返回，否则为空数组。
 
 ### 6.1 认证与个人中心
 
@@ -218,7 +242,8 @@
 | POST | `/auth/captcha` | 免登录 | 生成验证码 | `POST captcha/get` |
 | GET | `/auth/captcha/options` | 免登录 | 验证码类型选项 | `GET captcha/type/options` |
 | GET | `/auth/once-token` | 登录 | 一次性令牌 | `GET system/auth/onceToken` |
-| POST | `/auth/reload` | 登录 | 重新装配会话 | `POST system/auth/reloadData` |
+| POST | `/auth/reload` | 登录 | 重新装配会话并返回最新 AuthProfile | `POST system/auth/reloadData` |
+| POST | `/auth/unlock` | 登录 | 锁屏解锁（校验密码） | — |
 | GET | `/profile` | 登录 | 用户信息 + 角色 + 权限 + 路由 + 部门 + 岗位 + 多标签 + 权限版本 | `GET system/profile/info` |
 | GET | `/profile/check` | 登录 | 登录后检查项（密码过期等） | `GET system/profile/postLoginCheck` |
 | PUT | `/profile/basics` | 登录 | 修改昵称/头像/性别/邮箱/手机 | `POST system/profile/basics` |
@@ -226,6 +251,8 @@
 | PUT | `/profile/theme` | 登录 | 保存主题配置 | `POST system/profile/theme` |
 | PUT | `/profile/default-dept/{deptId}` | 登录 | 设置默认部门 | `POST system/profile/default/{id}` |
 | PUT | `/system/view-tabs/{menuId}` | 登录 | 固定/收藏标签 | `POST system/viewTab` |
+| GET | `/profile/sessions` | 登录 | 我的登录设备（P1） | — |
+| DELETE | `/profile/sessions/{cacheKey}` | 登录 | 下线本人指定设备（P1） | — |
 
 ### 6.2 用户
 
@@ -331,13 +358,16 @@
 | PUT | `/system/inbox/notices/{id}/read` | 登录 | 标记已读 | `POST system/notice/read/{id}` |
 | PUT | `/system/inbox/notices/{id}/star` | 登录 | 星标/取消 | `POST system/notice/star/{id}/{star}` |
 
+> 定时发布：`POST /system/notices` 或 `PUT /system/notices/{id}` 的 body 传入 `scheduledPublishTime` 即进入 `status=3 待发布`；平台内部调度每 60 秒到点发布，发布/撤回权限复用 `system:notice:publish` / `revoke`。
+
 ### 6.8 附件
 
 | 方法 | 路径 | 权限 | 说明 | 旧端点 |
 | --- | --- | --- | --- | --- |
 | POST | `/system/attachments/page` | `system:attachment:read` | 附件分页 | `POST system/attachment/page` |
 | GET | `/system/attachments/{id}` | `system:attachment:read` | 详情 | `GET system/attachment/{id}` |
-| GET | `/system/attachments/{id}/url` | 登录 | 取签名下载链接（`expireSeconds`） | `GET system/attachment/url/{id}` |
+| GET | `/system/attachments/{id}/url` | 登录 | 取签名下载链接（`expireSeconds`，默认 3600） | `GET system/attachment/url/{id}` |
+| GET | `/system/attachments/{id}/preview` | 登录 | 在线预览 inline 短链（P1，默认 600 秒） | — |
 | DELETE | `/system/attachments` | `system:attachment:delete` | 逻辑删除 | `DELETE system/attachment` |
 | DELETE | `/system/attachments/{id}/force` | `system:attachment:delete` | 物理删除 | `DELETE system/attachment/force/{id}` |
 | POST | `/system/attachments/upload` | `system:attachment:upload` | 单请求上传 | `POST system/attachment/storage/upload` |
@@ -371,7 +401,7 @@
 | GET | `/system/settings/default-password` | `system:user:create` | 默认密码（新增用户提示用） | `GET system/setting/defaultPassword` |
 | GET | `/open/settings` | 免登录 | 公开开关：验证码/注册/灰度 | `GET system/setting/base/**` |
 
-### 6.10 监控与定时任务
+### 6.10 监控
 
 | 方法 | 路径 | 权限 | 说明 | 旧端点 |
 | --- | --- | --- | --- | --- |
@@ -383,16 +413,10 @@
 | POST | `/monitor/cache/key` | `monitor:cache:read` | key 详情 | `POST monitor/cache/info` |
 | DELETE | `/monitor/cache/key` | `monitor:cache:delete` | 删除 key | `DELETE monitor/cache/key` |
 | GET | `/monitor/server` | `monitor:server:read` | 服务器/JVM/磁盘 | `GET monitor/server` |
-| POST | `/monitor/jobs/page` | `monitor:job:read` | 任务分页 | 旧系统外链 Snail Job |
-| GET | `/monitor/jobs/{id}` | `monitor:job:read` | 任务详情 | — |
-| POST | `/monitor/jobs` | `monitor:job:create` | 新增任务 | — |
-| PUT | `/monitor/jobs/{id}` | `monitor:job:update` | 编辑任务 | — |
-| DELETE | `/monitor/jobs` | `monitor:job:delete` | 批量删除 | — |
-| PUT | `/monitor/jobs/{id}/status` | `monitor:job:update` | 启停 | — |
-| POST | `/monitor/jobs/{id}/run` | `monitor:job:run` | 立即执行一次 | — |
-| POST | `/monitor/job-logs/page` | `monitor:job:read` | 任务日志分页 | — |
 
-### 6.11 版本发布（P1，可选）
+> 定时任务：按原型结论**继续使用 snail-job**，菜单为外链（`sys_menu.menu_type=link`、`link_path` 指向调度中心），本契约不提供任务管理端点，也不建 `sys_job` / `sys_job_log` 表。公告定时发布与日志清理属于平台内部轻量调度，不暴露任务管理接口。
+
+### 6.11 版本发布（P1）
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
@@ -440,9 +464,10 @@
 
 ## 8. 文件与导出约定
 
-- 上传：单文件 ≤ 100MB；分片 5MB；`multipart/form-data`，字段名 `file`；扩展名白名单由配置控制。
-- 上传响应：`{id, originalName, size, md5, url, storageType}`；`url` 为可直接访问的签名短链。
-- 下载：`/open/attachments/download?key=` 返回 `302` 到对象存储预签名地址，或本地文件流；响应头带 `Content-Disposition`。
+- 上传：普通上传单文件 ≤ 100MB；分片固定 5MB（配置范围 1–20MB），分片文件单文件 ≤ 2GB、分片数 ≤ 400；`multipart/form-data`，字段名 `file`；扩展名白名单由配置控制。
+- 上传响应：`{id, originalName, size, md5, url, storageType, fastUpload}`；`url` 为可直接访问的签名短链。
+- 下载：`/open/attachments/download?key=` 返回 `302` 到对象存储预签名地址，或本地文件流；签名有效期默认 3600 秒、最小 60 秒、最大 30 天；`path=` 公开链接长期有效但校验 `is_public`。
+- 在线预览（P1）：`GET /system/attachments/{id}/preview` 返回 `{url, contentType, expireSeconds}`，`url` 为 `Content-Disposition: inline` 的短链，默认 600 秒。
 - Excel 导出：`POST` 返回 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`，文件名用 `Content-Disposition: attachment; filename*=UTF-8''...`。
 - 导入：返回 `{successCount, failCount, errors:[{row,message}]}`，不因单行失败中断整个文件（除非表头错误）。
 - 前端下载统一走 `blob` 分支，401/403 时需读取响应体错误信息（`responseType: 'blob'` 下的 JSON 错误要用 `FileReader` 解析）。
@@ -455,8 +480,8 @@
 
 ## 10. OpenAPI 与前端类型
 
-- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version` 与本文档版本一致。
-- 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`），便于生成权限矩阵与做越权检查。
+- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.0`，共 114 个路径 / 138 个 operation / 56 个权限标识。
+- 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`，仅登录写 `authenticated`），便于生成权限矩阵与做越权检查。
 - 前端生成命令（在 `lihua-web`）：
 
 ```bash
@@ -479,3 +504,4 @@ npm run gen:api
 | 版本 | 日期 | 变更 | 影响 |
 | --- | --- | --- | --- |
 | 0.9.0-draft | 2026-12-27 | 首版草案：路径 REST 化、细粒度权限、错误码体系、内置任务契约 | 前后端均未开工，无迁移成本 |
+| 1.0.0 | 2026-12-27 | **冻结版**：按原型 v1.0 收口 C1–C6；新增工作台聚合、锁屏解锁、我的登录设备、附件在线预览；公告支持定时发布（`status=3` + `scheduledPublishTime`）；移除任务管理端点与 `sys_job`（定时任务仍为 snail-job 外链）；新增错误码 1022 | 前后端按此实现；job 端点不实现；`/auth/reload` 改为返回 `AuthProfile` |

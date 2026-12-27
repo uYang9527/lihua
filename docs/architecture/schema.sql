@@ -1,8 +1,11 @@
 -- ============================================================
 -- LiHua Next 管理端 V1 建库脚本
 -- 适用：MySQL 8.0.30+
+-- 版本：v1.0.0（2026-12-27，与接口契约 v1.0.0 同步）
 -- 约定：utf8mb4 / InnoDB / 无物理外键 / 雪花主键（bigint）
--- 说明：本脚本为架构基线（V1），完整菜单与字典种子在 V2 补齐；
+-- 说明：本脚本为架构基线（V1），内置 MVP 所需菜单、权限、字典与配置；
+--       完整业务字典与演示数据在 V2 补齐。
+--       定时任务由外部 snail-job 管理，本库不建任务表。
 --       结构演进由 Flyway 管理，已执行脚本禁止修改。
 -- ============================================================
 
@@ -16,8 +19,6 @@ USE `lihua_next`;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
-DROP TABLE IF EXISTS `sys_job_log`;
-DROP TABLE IF EXISTS `sys_job`;
 DROP TABLE IF EXISTS `sys_app_version`;
 DROP TABLE IF EXISTS `sys_view_tab`;
 DROP TABLE IF EXISTS `sys_operate_log`;
@@ -257,6 +258,7 @@ CREATE TABLE `sys_dict_data` (
 -- ------------------------------------------------------------
 CREATE TABLE `sys_setting` (
   `setting_key` varchar(100) NOT NULL COMMENT '配置key',
+  `group_code` varchar(30) NOT NULL DEFAULT 'common' COMMENT '分组：auth/security/system',
   `value_json` json DEFAULT NULL COMMENT '配置JSON',
   `remark` varchar(200) DEFAULT NULL,
   `create_by` bigint DEFAULT NULL,
@@ -275,10 +277,11 @@ CREATE TABLE `sys_notice` (
   `title` varchar(100) NOT NULL,
   `type` tinyint NOT NULL DEFAULT 1 COMMENT '1通知 2公告',
   `priority` tinyint NOT NULL DEFAULT 0 COMMENT '0普通 1重要 2紧急',
-  `status` tinyint NOT NULL DEFAULT 0 COMMENT '0草稿 1已发布 2已撤回',
+  `status` tinyint NOT NULL DEFAULT 0 COMMENT '0草稿 1已发布 2已撤回 3待发布（定时）',
   `scope_type` tinyint NOT NULL DEFAULT 0 COMMENT '0全员 1部门 2角色 3用户',
   `content` longtext COMMENT '富文本HTML',
   `icon` varchar(100) DEFAULT NULL,
+  `scheduled_publish_time` datetime(3) DEFAULT NULL COMMENT '定时发布时间，status=3 时必填',
   `release_time` datetime(3) DEFAULT NULL,
   `release_by` bigint DEFAULT NULL,
   `remark` varchar(500) DEFAULT NULL,
@@ -289,6 +292,7 @@ CREATE TABLE `sys_notice` (
   `del_flag` tinyint NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   KEY `idx_status_type` (`status`, `type`),
+  KEY `idx_scheduled_publish` (`status`, `scheduled_publish_time`),
   KEY `idx_release_time` (`release_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知公告';
 
@@ -402,54 +406,7 @@ CREATE TABLE `sys_view_tab` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户多标签设置';
 
 -- ------------------------------------------------------------
--- 13. 定时任务
--- ------------------------------------------------------------
-CREATE TABLE `sys_job` (
-  `id` bigint NOT NULL,
-  `name` varchar(60) NOT NULL COMMENT '任务名称',
-  `handler` varchar(100) NOT NULL COMMENT 'JobHandler Bean 名',
-  `cron` varchar(100) NOT NULL COMMENT 'cron 表达式',
-  `params` varchar(2000) DEFAULT NULL COMMENT '参数JSON',
-  `status` tinyint NOT NULL DEFAULT 1 COMMENT '0正常 1停用',
-  `concurrent` tinyint NOT NULL DEFAULT 0 COMMENT '允许并发：0否 1是',
-  `misfire_policy` tinyint NOT NULL DEFAULT 0 COMMENT '0立即补偿 1忽略',
-  `retry_count` int NOT NULL DEFAULT 0,
-  `last_fire_time` datetime(3) DEFAULT NULL,
-  `next_fire_time` datetime(3) DEFAULT NULL,
-  `last_result` tinyint DEFAULT NULL COMMENT '0成功 1失败',
-  `last_cost_ms` int DEFAULT NULL,
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁',
-  `remark` varchar(500) DEFAULT NULL,
-  `create_by` bigint DEFAULT NULL,
-  `create_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `update_by` bigint DEFAULT NULL,
-  `update_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `del_flag` tinyint NOT NULL DEFAULT 0,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_handler` (`handler`),
-  KEY `idx_status_next_fire` (`status`, `next_fire_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='定时任务';
-
-CREATE TABLE `sys_job_log` (
-  `id` bigint NOT NULL,
-  `job_id` bigint NOT NULL,
-  `job_name` varchar(60) DEFAULT NULL,
-  `handler` varchar(100) DEFAULT NULL,
-  `start_time` datetime(3) NOT NULL,
-  `end_time` datetime(3) DEFAULT NULL,
-  `cost_ms` int DEFAULT NULL,
-  `status` tinyint NOT NULL DEFAULT 0 COMMENT '0成功 1失败',
-  `result` text,
-  `error_msg` text,
-  `trace_id` varchar(32) DEFAULT NULL,
-  `create_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  KEY `idx_job_start` (`job_id`, `start_time`),
-  KEY `idx_start_time` (`start_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='任务执行日志';
-
--- ------------------------------------------------------------
--- 14. App 版本（P1 可选）
+-- 13. App 版本（P1）
 -- ------------------------------------------------------------
 CREATE TABLE `sys_app_version` (
   `id` bigint NOT NULL,
@@ -562,12 +519,9 @@ INSERT INTO `sys_menu` (`id`, `parent_id`, `label`, `menu_type`, `router_path`, 
   (2202, 2200, '缓存删除', 'button', NULL, NULL, NULL, 0, 0, 'monitor:cache:delete', 2),
   (2300, 2000, '服务监控', 'page', '/monitor/server', 'monitor/server/index', 'CloudServerOutlined', 0, 0, NULL, 3),
   (2301, 2300, '服务查询', 'button', NULL, NULL, NULL, 0, 0, 'monitor:server:read', 1),
-  (2400, 2000, '定时任务', 'page', '/monitor/job', 'monitor/job/index', 'FieldTimeOutlined', 0, 0, NULL, 4),
-  (2401, 2400, '任务查询', 'button', NULL, NULL, NULL, 0, 0, 'monitor:job:read', 1),
-  (2402, 2400, '任务新增', 'button', NULL, NULL, NULL, 0, 0, 'monitor:job:create', 2),
-  (2403, 2400, '任务编辑', 'button', NULL, NULL, NULL, 0, 0, 'monitor:job:update', 3),
-  (2404, 2400, '任务删除', 'button', NULL, NULL, NULL, 0, 0, 'monitor:job:delete', 4),
-  (2405, 2400, '立即执行', 'button', NULL, NULL, NULL, 0, 0, 'monitor:job:run', 5);
+  (2400, 2000, '定时任务', 'link', '/monitor/job', NULL, 'FieldTimeOutlined', 0, 0, NULL, 4);
+
+UPDATE `sys_menu` SET `link_path` = 'http://localhost:8081/snail-job-admin', `link_open_type` = 'new-page' WHERE `id` = 2400;
 
 -- 超级管理员默认拥有全部菜单（权限装配仍以全量 perms 为准，此处保证菜单树一致）
 INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
@@ -581,8 +535,8 @@ INSERT INTO `sys_dict_type` (`id`, `name`, `code`, `type`, `business_domain`, `s
   (4, '公告类型', 'sys_notice_type', 0, 'system', 0),
   (5, '公告优先级', 'sys_notice_priority', 0, 'system', 0),
   (6, '客户端类型', 'sys_client_type', 0, 'system', 0),
-  (7, '日志状态', 'sys_log_status', 0, 'system', 0),
-  (8, '任务状态', 'sys_job_status', 0, 'system', 0);
+  (7, '日志状态', 'sys_log_status', 0, 'system', 0);
+
 
 -- 字典数据
 INSERT INTO `sys_dict_data` (`id`, `dict_type_code`, `label`, `value`, `sort`, `status`, `tag_style`) VALUES
@@ -601,20 +555,16 @@ INSERT INTO `sys_dict_data` (`id`, `dict_type_code`, `label`, `value`, `sort`, `
   (13, 'sys_client_type', 'Web', 'web', 1, 0, 'default'),
   (14, 'sys_client_type', 'App', 'app', 2, 0, 'default'),
   (15, 'sys_log_status', '成功', '0', 1, 0, 'success'),
-  (16, 'sys_log_status', '失败', '1', 2, 0, 'error'),
-  (17, 'sys_job_status', '正常', '0', 1, 0, 'success'),
-  (18, 'sys_job_status', '停用', '1', 2, 0, 'default');
+  (16, 'sys_log_status', '失败', '1', 2, 0, 'error');
+
 
 -- 系统配置
-INSERT INTO `sys_setting` (`setting_key`, `value_json`, `remark`) VALUES
-  ('CaptchaSetting', '{"web":{"enable":false,"types":["SLIDER"]},"app":{"enable":false,"types":[]}}', '验证码开关与类型'),
-  ('DefaultPasswordSetting', '{"defaultPassword":"123456"}', '新增用户默认密码'),
-  ('SignUpSetting', '{"enable":false,"deptIds":[],"defaultDeptId":"","postIds":[],"roleIds":[]}', '自助注册'),
-  ('GrayModelSetting', '{"enable":false}', '灰色模式'),
-  ('SameAccountLoginSetting', '{"enable":false,"maximum":1}', '同账号登录限制'),
-  ('IntervalUpdatePasswordSetting', '{"enable":false,"unit":"month","value":3}', '定期改密'),
-  ('RestrictAccessIpSetting', '{"enable":false,"ipList":[]}', 'IP 访问限制');
+INSERT INTO `sys_setting` (`setting_key`, `group_code`, `value_json`, `remark`) VALUES
+  ('CaptchaSetting', 'auth', '{"web":{"enable":false,"types":["SLIDER"]}}', '验证码开关与类型'),
+  ('DefaultPasswordSetting', 'security', '{"defaultPassword":"123456"}', '新增用户默认密码'),
+  ('SignUpSetting', 'auth', '{"enable":false,"deptIds":[],"defaultDeptId":"","postIds":[],"roleIds":[]}', '自助注册'),
+  ('GrayModelSetting', 'system', '{"enable":false}', '灰色模式'),
+  ('SameAccountLoginSetting', 'security', '{"enable":false,"maximum":1}', '同账号登录限制'),
+  ('IntervalUpdatePasswordSetting', 'security', '{"enable":false,"unit":"month","value":3}', '定期改密'),
+  ('RestrictAccessIpSetting', 'security', '{"enable":false,"ipList":[]}', 'IP 访问限制');
 
--- 内置任务（默认停用，启用前确认 JobHandler 已实现）
-INSERT INTO `sys_job` (`id`, `name`, `handler`, `cron`, `params`, `status`, `concurrent`, `misfire_policy`, `retry_count`, `remark`) VALUES
-  (1, '清理过期日志', 'cleanExpiredLogJob', '0 0 3 * * ?', '{"operateLogDays":180,"loginLogDays":180,"jobLogDays":90}', 1, 0, 1, 3, '按保留策略清理日志');

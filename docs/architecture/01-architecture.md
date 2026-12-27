@@ -1,6 +1,6 @@
 # 01 技术选型与总体架构
 
-> 文档状态：v0.9 草案（契约未冻结，待原型设计师确认页面范围后升 v1.0）
+> 文档状态：v1.0（2026-12-27 冻结，与契约 v1.0.0 同步）
 > 适用工程：`lihua-next`（后端） / `lihua-web`（前端，重建）
 > 参考基线：`lihua` 3.1.0（后端单体）、`lihua-web` 3.1.1（Vue3 管理端）
 
@@ -26,7 +26,7 @@
 2. **契约双写**：前端 `type.ts` 手抄后端 DTO/VO，字段改名只能靠人肉搜索，漂移无检测。
 3. **URL 风格不统一**：`system/user`（单数）、`system/dictData`（驼峰）、`PUT /status/{id}/{currentStatus}`（URL 带动词与状态）、Spring 原生 `/logout` 混用。
 4. **基础模块过碎**：14 个 `lihua-base-*`，新增能力要在父 POM、消费方 POM、启动类三处登记。
-5. **定时任务未闭环**：依赖外部 Snail Job，菜单只是一个外链，`lihua-base-job` 基本是空壳。
+5. **定时能力边界不清**：旧仓把任务管理外链给 Snail Job，`lihua-base-job` 基本是空壳；本期明确「业务调度继续用 snail-job、平台内部轻量定时自己实现」，不在单体内重复造调度中心。
 6. **错误语义不统一**：验证码接口直接返回第三方 `ApiResponse`；业务错误、参数错误、系统错误全部 HTTP 200 + body code，网关/监控无法按状态码告警。
 
 ## 2. 技术选型总表
@@ -51,7 +51,7 @@
 | 验证码 | tianai-captcha | 1.5.6 | 沿用 | 滑块/点选成熟，接 Redis |
 | 富文本 | TinyMCE 8 | 8.x | 沿用 | 公告编辑已适配 |
 | 文件存储 | LOCAL + S3 兼容协议（MinIO/OSS/COS） | AWS SDK v2 / minio-java | **替换** | 去掉阿里云 SDK 绑定，本地可跑 MinIO，云端只换 endpoint |
-| 定时任务 | 内置调度（Spring TaskScheduler + `sys_job` + DB 锁） | Spring 6.2 | **替换** | 取消外部 Snail Job 依赖，任务页面真正可用 |
+| 定时任务 | 业务调度沿用 Snail Job（菜单外链）；平台内部定时用 Spring TaskScheduler | Spring 6.2 | 沿用 + 收敛 | 原型结论保持外部调度中心；公告到点发布、日志清理等内部轻量任务不引入任务管理表 |
 | 实时推送 | WebSocket + Redis pub/sub | Spring WebSocket | 沿用并合并模块 | 多实例广播，连接层与消息边界合并为一个模块 |
 | 前端框架 | Vue 3.5 + TypeScript 6 + Vite 8 | 同参考仓 | 沿用 | 团队熟悉，Antdv Next 组件覆盖管理端 |
 | 状态/路由 | Pinia 4 + vue-router 5 | 同参考仓 | 沿用 | 动态路由 + 多标签已成型 |
@@ -137,12 +137,12 @@
 - **替代方案**：全部 HTTP 200 + body code（旧方式，前端改造成本最低但可观测性差）；RFC 7807 Problem Details（标准但前端与团队都要重新学习）。
 - **影响**：前端拦截器必须同时处理成功分支（2xx）与错误分支（`error.response.data`），并提供唯一的 `normalizeError()`；不允许各页面自行判断状态码。
 
-### ADR-010 定时任务内置化
+### ADR-010 定时能力：外部 snail-job + 内部轻量调度
 
-- **决策**：用 Spring `ThreadPoolTaskScheduler` + `sys_job`/`sys_job_log` 实现进程内调度；任务处理器以实现 `JobHandler` 接口的 Bean 名注册（白名单），支持 cron、参数、并发策略、失败重试与手动触发；多实例用 DB 行锁 + `next_fire_time` 抢占。
-- **理由**：参考仓依赖外部 Snail Job，任务页只是外链，等于能力缺失；管理端脚手架的内置调度足以覆盖「清理日志、同步缓存、周期报表」类需求。
-- **替代方案**：Quartz JDBC（功能全但表结构重、学习成本高）；XXL-Job/Snail Job（需独立调度中心，部署面增加一个服务）；`@Scheduled` 硬编码（无界面、无法动态改 cron）。
-- **影响**：新增 2 张表；任务类必须是无状态 Bean；集群下同一任务同一时刻只允许一个实例执行（DB 抢占 + 执行锁）。
+- **决策**：业务定时任务继续使用 snail-job，菜单保持外链（`sys_menu.menu_type=link`），**不建任务管理表、不提供任务管理端点**；平台自身的定时动作（公告到点发布、日志保留清理、附件临时分片清理）用 Spring `TaskScheduler` 实现，任务清单在代码中固定，不接受运行期编排。
+- **理由**：原型 v1.0 明确「定时任务仍用 snail-job 外链」；单体内再造一套带界面的调度中心会与外部调度职责重叠。平台内部动作数量少、逻辑固定，`@Scheduled` 足够，且避免为 2–3 个任务引入两张表与一套 CRUD。
+- **替代方案**：内置完整调度（Quartz/自研 `sys_job`，功能全但重复建设）；把公告定时发布也交给 snail-job（需在外部系统配置任务与回调，部署耦合、本地难联调）。
+- **影响**：`sys_job` / `sys_job_log` 不进入 v1.0 数据模型；内部任务必须幂等（公告发布用 `status=3 AND scheduled_publish_time<=now()` 条件更新，多实例重复扫描不会重复发布）；任务执行日志只进应用日志，不提供查询页面。
 
 ### ADR-011 主键与时间、枚举的序列化约定
 
@@ -225,7 +225,7 @@ flowchart LR
 
 - 配置分环境：`application.yml`（公共）+ `application-dev.yml` / `application-prod.yml`；敏感项（JWT 密钥、附件签名密钥、数据库口令、对象存储凭证）一律环境变量注入，缺失即启动失败（fail-fast）。
 - 健康检查：`GET /actuator/health`（仅 health，其他端点关闭）；compose `healthcheck` 探主端口；优雅停机 `server.shutdown=graceful`。
-- 多实例要求：会话在 Redis（无状态）；WS 广播走 Redis pub/sub；定时任务用 DB 抢占。三者满足即可横向扩容。
+- 多实例要求：会话在 Redis（无状态）；WS 广播走 Redis pub/sub；内部定时任务用条件更新/分布式锁保证幂等。三者满足即可横向扩容。
 - 前端：`npm run build` 产物由 nginx 托管，`/api` 与 `/ws` 反代到后端；生产开启 gzip 与长期缓存（`index.html` 不缓存）。
 
 ## 6. 关键流程
@@ -256,11 +256,11 @@ flowchart LR
 2. 事务提交后（`TransactionSynchronization.afterCommit`）投递 WS 消息 `NOTICE` 给在线受众；离线用户靠 `GET /system/notices/inbox/unread-count` 拉取。
 3. 撤回：状态置「已撤回」，不再出现在用户收件箱，已读记录保留用于审计。
 
-### 6.5 定时任务触发
+### 6.5 公告定时发布与平台内部定时
 
-1. 应用启动时加载 `sys_job`（启用态）注册 cron 触发器；`JobHandler` 以 Bean 名注册到白名单。
-2. 到点后抢占：`UPDATE sys_job SET next_fire_time=?, last_fire_time=? WHERE id=? AND next_fire_time=?`，受影响行数 1 才执行（多实例安全）。
-3. 执行结果写 `sys_job_log`（开始/结束/耗时/异常栈）；失败按策略重试，连续失败超阈值自动停用并推送告警消息。
+1. 公告保存时传入 `scheduledPublishTime` → 状态置 `3 待发布`；未传则保持草稿，手动发布走 `POST /notices/{id}/publish`。
+2. 平台内部调度每 60 秒执行：`UPDATE sys_notice SET status=1, release_time=NOW(3) WHERE status=3 AND scheduled_publish_time<=NOW(3)`，逐条条件更新保证多实例不重复发布；成功后在事务提交后推送 WS `NOTICE`。
+3. 同一调度器承担日志保留清理（操作/登录日志 180 天）与过期分片清理；任务清单固定在代码中，不提供管理界面，业务定时任务仍由 snail-job 负责。
 
 ## 7. 非功能指标与约束
 
@@ -273,7 +273,7 @@ flowchart LR
 | 传输 | 仅 HTTPS（生产由 nginx 终结） | HSTS、CORS 白名单（不使用 `*`） |
 | 审计 | 所有写操作留痕，含 traceId | `@Log` 注解 + AOP，敏感字段脱敏 |
 | 可观测 | traceId 贯穿日志与响应；慢 SQL > 500ms 告警 | MDC + 响应体 traceId + p6spy/慢日志 |
-| 数据保留 | 操作/登录日志 180 天，任务日志 90 天 | 定时清理任务（自身用内置调度） |
+| 数据保留 | 操作/登录日志 180 天；附件临时分片 24 小时 | 平台内部定时清理（Spring TaskScheduler，幂等批量删除） |
 
 ## 8. 与旧仓的沿用 / 重写 / 废弃清单
 
@@ -283,8 +283,8 @@ flowchart LR
 | 基础能力模块 | 14 个 `lihua-base-*` | 合并为 9 个 `framework-*` | 见 02 文档映射表 |
 | 认证 | JWT + Redis 快照 | 沿用 + `jti/pv` | 补齐即时吊销与权限热更新 |
 | 授权 | `hasRole('ROLE_admin')` | 细粒度 `hasAuthority` | 旧方式仅保留超管语义（通过全集权限实现） |
-| App 端接口 | `controller/app/**` | **不纳入 v1** | 移动端仓库不在团队范围，保留 `/app` 前缀扩展位 |
-| 定时任务 | 外部 Snail Job（页面外链） | 内置调度 | 新增 `sys_job` / `sys_job_log` |
+| App 端接口 | `controller/app/**` | **v1.0.0 不纳入** | 移动端仓库不在本期范围，仍在确认；保留 `/app` 前缀扩展位 |
+| 定时任务 | 外部 Snail Job（页面外链） | 沿用外部 Snail Job；平台内部轻量定时只做公告发布/日志清理 | 不新增任务表与任务管理页 |
 | 附件 | 本地 + 阿里云 OSS SDK | 本地 + S3 兼容 | 本地可联调 MinIO |
 | 验证码 | tianai-captcha | 沿用 | 但响应改为统一 envelope |
 | 数据脱敏 | `lihua-base-sensitive` | 沿用（并入 framework-core） | `@Sensitive` 注解 |
@@ -292,4 +292,4 @@ flowchart LR
 | 前端类型 | 手写 `type.ts` | OpenAPI 生成 | 旧文件在重建时删除 |
 | 前端请求 | 只按 body code 判断 | 双通道归一 | 见 ADR-009 |
 | 多标签页 | `sys_view_tab` + store | 沿用 | 表结构简化 |
-| 版本发布 | `sys_app_version` | 保留为 P1 可选域 | 依赖 App 端，优先级最低 |
+| 版本发布 | `sys_app_version` | 保留为 P1 域 | 依赖 App 端，排在 MVP 之后 |
