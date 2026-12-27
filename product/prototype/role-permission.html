@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>角色管理 · Lihua Admin 新一代后台管理系统</title>
+    <link rel="stylesheet" href="assets/proto.css">
+    <style>
+        .split { display: flex; align-items: stretch; min-height: 660px; }
+        .split-aside { width: 268px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+        .split-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .aside-hd { padding: 12px; border-bottom: 1px solid var(--border); }
+        .aside-search { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--text-quaternary); font-size: 12px; }
+        .aside-search svg { width: 12px; height: 12px; opacity: .4; }
+        .role-list { flex: 1; overflow: auto; padding: 8px; }
+        .role-item { padding: 10px 12px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+        .role-item:hover { background: var(--bg-spotlight); }
+        .role-item.active { background: var(--primary-bg); border-color: var(--primary-border); }
+        .role-item .r1 { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+        .role-item.active .r1 { color: var(--primary); font-weight: 500; }
+        .role-item .r2 { margin-top: 3px; font-size: 11px; color: var(--text-tertiary); display: flex; align-items: center; gap: 6px; }
+        .role-item .r2 code { font-family: ui-monospace, Menlo, monospace; }
+        .split-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+        .split-head h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+        .split-head .sub { margin-top: 4px; font-size: 12px; color: var(--text-tertiary); }
+        .ptabs { display: flex; gap: 24px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+        .ptab { padding: 11px 0; margin-bottom: -1px; font-size: 13px; color: var(--text-secondary); cursor: pointer; border-bottom: 2px solid transparent; }
+        .ptab.active { color: var(--primary); border-color: var(--primary); font-weight: 500; }
+        .pane { display: none; }
+        .pane.active { display: block; }
+        .perm-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+        .perm-toolbar .right { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-tertiary); }
+        .perm-tree { padding: 10px 16px 18px; max-height: 460px; overflow: auto; }
+        .perm-tree .tree-node { height: 34px; }
+        .perm-tree .tag { height: 18px; padding: 0 6px; font-size: 11px; }
+        .perm-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--text-tertiary); }
+        .save-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+        .save-bar .left { margin-right: auto; font-size: 12px; color: var(--text-tertiary); }
+        .info-form { padding: 18px 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; max-width: 820px; }
+        .user-mini { display: flex; align-items: center; gap: 8px; }
+        .pwd-strength { display: none; }
+        @media (max-width: 1100px) { .split-aside { width: 220px; } }
+    </style>
+</head>
+<body>
+<div class="app">
+    <aside class="sider">
+        <div class="logo">
+            <span class="logo-mark">LH</span>
+            <div class="logo-text"><strong>Lihua Admin</strong><span>新一代后台管理系统</span></div>
+        </div>
+        <nav class="nav">
+            <a class="nav-item" href="dashboard.html"><i data-icon="dashboard"></i><span>工作台</span></a>
+            <div class="nav-group">系统管理</div>
+            <a class="nav-item" href="user-list.html"><i data-icon="user"></i><span>用户管理</span></a>
+            <a class="nav-item active" href="role-permission.html"><i data-icon="users"></i><span>角色管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="menu"></i><span>菜单管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dept"></i><span>部门管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="post"></i><span>岗位管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dict"></i><span>字典管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clip"></i><span>附件管理</span></a>
+            <a class="nav-item" href="notice.html"><i data-icon="bell"></i><span>通知公告</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="sparkle"></i><span>App 版本管理</span></a>
+            <div class="nav-group">日志管理</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>登录日志</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>操作日志</span></a>
+            <div class="nav-group">系统监控</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clock"></i><span>定时任务</span><span class="ext">↗</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="users"></i><span>在线用户</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="database"></i><span>缓存监控</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="server"></i><span>服务监控</span></a>
+        </nav>
+        <div class="sider-foot"><span class="dot-live"></span><span class="txt">已连接 · v1.0.0</span></div>
+    </aside>
+
+    <div class="main">
+        <header class="header">
+            <div class="header-left">
+                <button class="icon-btn" data-collapse title="收起/展开菜单"><i data-icon="panel"></i></button>
+                <div class="menu-search">
+                    <i data-icon="search"></i>
+                    <input type="text" placeholder="搜索菜单 / 功能">
+                    <kbd>⌘ K</kbd>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn" data-theme-toggle title="切换到暗色"><i data-icon="moon"></i></button>
+                <button class="icon-btn" title="通知公告"><i data-icon="bell"></i><span class="bell-badge">3</span></button>
+                <button class="icon-btn" title="全屏"><i data-icon="fullscreen"></i></button>
+                <div class="user-chip">
+                    <span class="avatar">李</span>
+                    <div>
+                        <div class="name">李华</div>
+                        <div class="dept">研发部 · 技术负责人</div>
+                    </div>
+                    <i data-icon="down"></i>
+                </div>
+            </div>
+        </header>
+
+        <div class="view-tabs">
+            <a class="tab pinned" href="dashboard.html">工作台</a>
+            <a class="tab" href="user-list.html">用户管理<span class="x">×</span></a>
+            <a class="tab active" href="role-permission.html">角色管理<span class="x">×</span></a>
+            <a class="tab" href="notice.html">通知公告<span class="x">×</span></a>
+        </div>
+
+        <main class="content">
+            <div class="breadcrumb">系统管理 / <b>角色管理</b></div>
+            <div class="page-head">
+                <div>
+                    <h1>角色管理</h1>
+                    <div class="sub">角色是「菜单 + 按钮」权限的集合；修改授权后，受影响用户重新登录或收到「数据更新」提示后生效。</div>
+                </div>
+                <div class="actions">
+                    <button class="btn" data-demo-only><i data-icon="download"></i>导出角色</button>
+                    <button class="btn btn-primary" data-demo-only><i data-icon="plus"></i>新建角色</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="split">
+                    <!-- 左：角色列表 -->
+                    <aside class="split-aside">
+                        <div class="aside-hd">
+                            <div class="row-between" style="margin-bottom:8px">
+                                <span style="font-size:13px;font-weight:500">全部角色 <span class="tag gray">5</span></span>
+                                <button class="tool-icon" data-demo-only title="刷新"><i data-icon="refresh"></i></button>
+                            </div>
+                            <div class="aside-search"><i data-icon="search"></i>搜索角色名称 / 编码</div>
+                        </div>
+                        <div class="role-list">
+                            <div class="role-item">
+                                <div class="r1"><i data-icon="lock" style="width:12px;height:12px;opacity:.5"></i>平台管理员</div>
+                                <div class="r2"><code>ROLE_admin</code><span class="tag blue" style="height:18px">内置</span><span>3 人</span></div>
+                            </div>
+                            <div class="role-item active">
+                                <div class="r1">业务管理员</div>
+                                <div class="r2"><code>ROLE_visitor</code><span class="dot-live"></span><span>12 人</span></div>
+                            </div>
+                            <div class="role-item">
+                                <div class="r1">部门主管</div>
+                                <div class="r2"><code>ROLE_dept_manager</code><span class="dot-live"></span><span>6 人</span></div>
+                            </div>
+                            <div class="role-item">
+                                <div class="r1">审计员</div>
+                                <div class="r2"><code>ROLE_auditor</code><span class="dot-live"></span><span>2 人</span></div>
+                            </div>
+                            <div class="role-item">
+                                <div class="r1">普通员工</div>
+                                <div class="r2"><code>ROLE_normal</code><span class="dot-off"></span><span>105 人 · 停用</span></div>
+                            </div>
+                        </div>
+                        <div class="small muted" style="padding:10px 12px;border-top:1px solid var(--border);line-height:1.7">
+                            内置角色 <code>ROLE_admin</code> 不可删除、不可停用。
+                        </div>
+                    </aside>
+
+                    <!-- 右：角色详情 -->
+                    <div class="split-main">
+                        <div class="split-head">
+                            <div>
+                                <h2>业务管理员 <span class="tag green">启用</span></h2>
+                                <div class="sub"><span class="perm-code">ROLE_visitor</span> · 12 名用户 · 最近修改：2026-12-20 15:32 · 修改人：李华</div>
+                            </div>
+                            <div class="row">
+                                <button class="btn btn-sm" data-demo-only><i data-icon="trash"></i>删除</button>
+                                <button class="btn btn-sm" data-demo-only><i data-icon="userplus"></i>分配用户</button>
+                            </div>
+                        </div>
+
+                        <div class="ptabs">
+                            <div class="ptab" data-pane="pane-info">基本信息</div>
+                            <div class="ptab active" data-pane="pane-perm">菜单与按钮权限</div>
+                            <div class="ptab" data-pane="pane-users">已授权用户 <span class="tag gray">12</span></div>
+                        </div>
+
+                        <!-- Pane：基本信息 -->
+                        <div class="pane" id="pane-info">
+                            <div class="info-form">
+                                <div class="form-item">
+                                    <label>角色名称 <span class="req">*</span></label>
+                                    <div class="input"><input type="text" value="业务管理员"></div>
+                                </div>
+                                <div class="form-item">
+                                    <label>角色编码 <span class="req">*</span></label>
+                                    <div class="input"><input type="text" value="ROLE_visitor"></div>
+                                    <span class="help">以 ROLE_ 开头，保存后不建议修改（前端路由与指令依赖）</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>状态</label>
+                                    <div class="row" style="height:34px;gap:20px">
+                                        <span class="radio on" data-group="role-status"><i></i>正常</span>
+                                        <span class="radio" data-group="role-status"><i></i>停用</span>
+                                    </div>
+                                    <span class="help">停用后该角色下用户无法登录</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>备注</label>
+                                    <div class="input"><input type="text" value="负责本部门人员与业务字典维护"></div>
+                                </div>
+                            </div>
+                            <div class="save-bar">
+                                <span class="left">创建时间 2024-04-09 11:16</span>
+                                <button class="btn" data-demo-only>取消</button>
+                                <button class="btn btn-primary" data-demo-only>保存</button>
+                            </div>
+                        </div>
+
+                        <!-- Pane：权限树 -->
+                        <div class="pane active" id="pane-perm">
+                            <div class="perm-toolbar">
+                                <label class="row small" style="cursor:pointer"><span class="cb checked"></span>全选</label>
+                                <span class="tool-divider"></span>
+                                <button class="btn-text" data-demo-only>展开全部</button>
+                                <button class="btn-text" data-demo-only>收起全部</button>
+                                <div class="right">
+                                    <label class="row small" style="cursor:pointer"><span class="switch sm on" id="cascade-switch"></span>父子联动</label>
+                                    <span>已选 <b data-perm-count style="color:var(--primary)">0</b> 项</span>
+                                </div>
+                            </div>
+                            <div class="perm-tree">
+                                <div class="tree" data-check="cascade">
+                                    <!-- 工作台 -->
+                                    <div class="tree-node">
+                                        <span class="cb checked"></span>
+                                        <span class="caret"></span>
+                                        <i data-icon="dashboard" class="ico"></i>
+                                        <span>工作台</span>
+                                        <span class="tag gray">页面</span>
+                                        <span class="count">/dashboard</span>
+                                    </div>
+
+                                    <!-- 系统管理 -->
+                                    <div class="tree-node">
+                                        <span class="cb checked"></span>
+                                        <span class="caret open"><i data-icon="right"></i></span>
+                                        <i data-icon="settings" class="ico"></i>
+                                        <span>系统管理</span>
+                                        <span class="tag gray">目录</span>
+                                    </div>
+                                    <div class="tree-children">
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret open"><i data-icon="right"></i></span>
+                                            <i data-icon="user" class="ico"></i>
+                                            <span>用户管理</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-children">
+                                            <div class="tree-node">
+                                                <span class="cb checked"></span><span class="caret"></span>
+                                                <span>新增用户</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:user:create</span>
+                                            </div>
+                                            <div class="tree-node">
+                                                <span class="cb checked"></span><span class="caret"></span>
+                                                <span>用户编辑</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:user:modify</span>
+                                            </div>
+                                            <div class="tree-node">
+                                                <span class="cb"></span><span class="caret"></span>
+                                                <span>用户删除</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:user:delete</span>
+                                            </div>
+                                            <div class="tree-node">
+                                                <span class="cb checked"></span><span class="caret"></span>
+                                                <span>重置密码</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:user:resetPwd</span>
+                                            </div>
+                                            <div class="tree-node">
+                                                <span class="cb"></span><span class="caret"></span>
+                                                <span>导入 / 导出</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:user:import / export</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret"></span>
+                                            <i data-icon="users" class="ico"></i>
+                                            <span>角色管理</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret"></span>
+                                            <i data-icon="menu" class="ico"></i>
+                                            <span>菜单管理</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret"></span>
+                                            <i data-icon="dept" class="ico"></i>
+                                            <span>部门管理</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret"></span>
+                                            <i data-icon="post" class="ico"></i>
+                                            <span>岗位管理</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret open"><i data-icon="right"></i></span>
+                                            <i data-icon="dict" class="ico"></i>
+                                            <span>字典管理</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-children">
+                                            <div class="tree-node">
+                                                <span class="cb checked"></span><span class="caret"></span>
+                                                <span>字典编辑</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:dict:modify</span>
+                                            </div>
+                                            <div class="tree-node">
+                                                <span class="cb"></span><span class="caret"></span>
+                                                <span>刷新缓存</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:dict:reload</span>
+                                            </div>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret"></span>
+                                            <i data-icon="clip" class="ico"></i>
+                                            <span>附件管理</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span>
+                                            <span class="caret open"><i data-icon="right"></i></span>
+                                            <i data-icon="bell" class="ico"></i>
+                                            <span>通知公告</span>
+                                            <span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-children">
+                                            <div class="tree-node">
+                                                <span class="cb checked"></span><span class="caret"></span>
+                                                <span>公告发布 / 编辑</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:notice:publish</span>
+                                            </div>
+                                            <div class="tree-node">
+                                                <span class="cb"></span><span class="caret"></span>
+                                                <span>公告撤销</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:notice:revoke</span>
+                                            </div>
+                                            <div class="tree-node">
+                                                <span class="cb checked"></span><span class="caret"></span>
+                                                <span>阅读情况</span><span class="tag purple">权限</span>
+                                                <span class="perm-code">system:notice:readInfo</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- 日志管理 -->
+                                    <div class="tree-node">
+                                        <span class="cb"></span>
+                                        <span class="caret open"><i data-icon="right"></i></span>
+                                        <i data-icon="file" class="ico"></i>
+                                        <span>日志管理</span>
+                                        <span class="tag gray">目录</span>
+                                    </div>
+                                    <div class="tree-children">
+                                        <div class="tree-node">
+                                            <span class="cb"></span><span class="caret"></span>
+                                            <span>登录日志</span><span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb"></span><span class="caret"></span>
+                                            <span>操作日志</span><span class="tag gray">页面</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- 系统监控 -->
+                                    <div class="tree-node">
+                                        <span class="cb checked"></span>
+                                        <span class="caret open"><i data-icon="right"></i></span>
+                                        <i data-icon="monitor" class="ico"></i>
+                                        <span>系统监控</span>
+                                        <span class="tag gray">目录</span>
+                                    </div>
+                                    <div class="tree-children">
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span><span class="caret"></span>
+                                            <span>在线用户</span><span class="tag gray">页面</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb"></span><span class="caret"></span>
+                                            <span>用户强退</span><span class="tag purple">权限</span>
+                                            <span class="perm-code">system:loginUser:clear</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="cb checked"></span><span class="caret"></span>
+                                            <span>服务监控</span><span class="tag gray">页面</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="save-bar">
+                                <span class="left">取消勾选父节点会同步取消其下所有子节点；按钮权限依赖所属页面权限。</span>
+                                <button class="btn" data-demo-only>重置</button>
+                                <button class="btn btn-primary" data-demo-only><i data-icon="save"></i>保存权限</button>
+                            </div>
+                        </div>
+
+                        <!-- Pane：已授权用户 -->
+                        <div class="pane" id="pane-users">
+                            <div class="toolbar">
+                                <button class="btn btn-sm btn-primary" data-demo-only><i data-icon="userplus"></i>批量授权</button>
+                                <button class="btn btn-sm btn-danger" data-demo-only>取消授权</button>
+                                <span class="selected-tip" data-selected-tip></span>
+                                <div class="right">
+                                    <div class="aside-search" style="width:220px"><i data-icon="search"></i>搜索用户名 / 昵称</div>
+                                </div>
+                            </div>
+                            <div class="table-wrap">
+                                <table class="tbl">
+                                    <thead>
+                                    <tr>
+                                        <th class="col-check"><span class="cb select-all"></span></th>
+                                        <th>用户</th>
+                                        <th>所属部门</th>
+                                        <th>状态</th>
+                                        <th>授权时间</th>
+                                        <th class="actions">操作</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr>
+                                        <td class="col-check"><span class="cb"></span></td>
+                                        <td><div class="user-mini"><span class="avatar">王</span><div><div style="font-size:13px">wangmin</div><div class="small muted">王敏</div></div></div></td>
+                                        <td><span class="tag gray">研发部</span></td>
+                                        <td><span class="tag green">正常</span></td>
+                                        <td class="num">2026-12-20 15:32</td>
+                                        <td class="actions"><button class="btn-text danger" data-demo-only>取消授权</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="col-check"><span class="cb"></span></td>
+                                        <td><div class="user-mini"><span class="avatar" style="background:linear-gradient(135deg,#13c2c2,#5cdbd3)">陈</span><div><div style="font-size:13px">chensiyuan</div><div class="small muted">陈思远</div></div></div></td>
+                                        <td><span class="tag gray">研发部</span></td>
+                                        <td><span class="tag green">正常</span></td>
+                                        <td class="num">2026-11-08 09:14</td>
+                                        <td class="actions"><button class="btn-text danger" data-demo-only>取消授权</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="col-check"><span class="cb"></span></td>
+                                        <td><div class="user-mini"><span class="avatar" style="background:linear-gradient(135deg,#fa8c16,#ffc069)">赵</span><div><div style="font-size:13px">zhaoqiming</div><div class="small muted">赵启明</div></div></div></td>
+                                        <td><span class="tag gray">产品部</span></td>
+                                        <td><span class="tag red">停用</span></td>
+                                        <td class="num">2026-09-19 11:47</td>
+                                        <td class="actions"><button class="btn-text danger" data-demo-only>取消授权</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td class="col-check"><span class="cb"></span></td>
+                                        <td><div class="user-mini"><span class="avatar" style="background:linear-gradient(135deg,#52c41a,#95de64)">孙</span><div><div style="font-size:13px">sunqi</div><div class="small muted">孙琦</div></div></div></td>
+                                        <td><span class="tag gray">行政部</span></td>
+                                        <td><span class="tag green">正常</span></td>
+                                        <td class="num">2026-05-06 14:55</td>
+                                        <td class="actions"><button class="btn-text danger" data-demo-only>取消授权</button></td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="pager">
+                                <span class="total">共 12 条</span>
+                                <button class="pg" disabled><i data-icon="left"></i></button>
+                                <button class="pg active">1</button>
+                                <button class="pg">2</button>
+                                <button class="pg"><i data-icon="right"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script type="application/json" id="anno-data">
+{
+  "title": "角色管理（含权限分配）· /system/role",
+  "tags": ["P0", "重构", "T2 主从页"],
+  "sections": [
+    {
+      "h": "页面目标",
+      "items": [
+        "把「角色 → 菜单/按钮」「角色 → 用户」两个方向放在同一屏：左侧选角色，右侧切页签完成基本信息、权限勾选、用户分配。",
+        "原实现为「角色列表 + 授权弹窗 + 分配用户抽屉」，授权时看不到角色上下文，容易出现勾错角色。",
+        "内置 <code>ROLE_admin</code> 展示锁标识，不提供删除/停用/改权限入口。"
+      ]
+    },
+    {
+      "h": "权限树规则",
+      "items": [
+        "节点即菜单数据（目录 / 页面 / 权限三类），权限节点展示真实 <code>perms</code> 串。",
+        "父子联动：勾选页面自动带出必要按钮；取消父节点同步清空子节点（可在工具条关闭联动）。",
+        "按钮权限依赖所属页面：父页面未勾选时，其下权限节点置灰不可选。",
+        "保存后提示影响人数，并说明「已登录用户需重新登录或点击数据更新后生效」。",
+        "全选/展开全部/收起全部与已选计数常驻工具条，便于大菜单树操作。"
+      ]
+    },
+    {
+      "h": "字段与校验",
+      "items": [
+        "角色名称：必填，35 字符内。",
+        "角色编码：必填，以 <code>ROLE_</code> 开头，50 字符内，唯一；<code>ROLE_admin</code> 不可修改。",
+        "状态：正常 / 停用（字典 <code>sys_status</code>）；停用会阻止该角色用户登录。",
+        "备注：200 字符内。",
+        "已授权用户：支持搜索、批量授权、取消授权；分页返回。"
+      ]
+    },
+    {
+      "h": "接口映射（示意）",
+      "api": [
+        ["POST", "/system/role/page", "角色分页"],
+        ["POST", "/system/role", "新增/更新角色（含 menuIds）"],
+        ["PUT", "/system/role/status/{id}/{currentStatus}", "启停角色"],
+        ["GET", "/system/menu/option", "权限树数据"],
+        ["POST", "/system/role/user/{roleId}/page", "已授权用户分页"],
+        ["POST", "/system/role/user/{roleId}", "批量授权用户"],
+        ["DELETE", "/system/role/user/{roleId}", "批量取消授权"],
+        ["GET", "/system/role/option", "角色下拉（用户表单使用）"]
+      ]
+    },
+    {
+      "h": "原型说明与待确认",
+      "items": [
+        "角色列表中的「部门主管 / 审计员 / 普通员工」为示意数据，仓库种子数据只有 <code>ROLE_admin</code> 与 <code>ROLE_visitor</code>。",
+        "待确认：保存权限时是否由后端计算「受影响用户数」并返回，用于二次确认文案。",
+        "待确认：按钮权限是否需要在后端做接口级校验（当前仅 admin 角色可写，见《需求与范围》§5 C1）。"
+      ]
+    }
+  ]
+}
+</script>
+<script>
+    // 页签切换（仅原型交互）
+    document.querySelectorAll('.ptab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            document.querySelectorAll('.ptab').forEach(function (t) { t.classList.remove('active'); });
+            document.querySelectorAll('.pane').forEach(function (p) { p.classList.remove('active'); });
+            tab.classList.add('active');
+            var pane = document.getElementById(tab.dataset.pane);
+            if (pane) pane.classList.add('active');
+        });
+    });
+    // 初始化已选权限数
+    window.addEventListener('DOMContentLoaded', function () {
+        var tree = document.querySelector('.tree[data-check="cascade"]');
+        var counter = document.querySelector('[data-perm-count]');
+        if (tree && counter) counter.textContent = tree.querySelectorAll('.cb.checked').length;
+    });
+</script>
+<script src="assets/proto.js"></script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>原型索引 · Lihua Admin 新一代后台管理系统</title>
+    <link rel="stylesheet" href="assets/proto.css">
+    <style>
+        body { background: var(--bg-layout); }
+        .hub-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 36px; }
+        .hub-brand { display: flex; align-items: center; gap: 10px; }
+        .hub-brand .logo-mark { width: 32px; height: 32px; }
+        .hub-brand b { font-size: 14px; }
+        .hub-brand span { display: block; font-size: 11px; color: var(--text-tertiary); }
+        .doc-list { display: grid; gap: 10px; }
+        .doc { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-container); color: var(--text); }
+        .doc:hover { border-color: var(--primary-border); color: var(--primary); }
+        .doc .d-ico { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; background: var(--primary-bg); color: var(--primary); }
+        .doc .d-main { flex: 1; min-width: 0; }
+        .doc .d-main b { display: block; font-size: 13px; font-weight: 500; }
+        .doc .d-main span { font-size: 12px; color: var(--text-tertiary); }
+        .doc .d-meta { font-size: 11px; color: var(--text-quaternary); }
+        .page-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; background: var(--bg-container); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+        .page-table th { text-align: left; padding: 10px 12px; background: var(--table-head); color: var(--text-secondary); font-weight: 500; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        .page-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--text-secondary); }
+        .page-table tr:last-child td { border-bottom: 0; }
+        .page-table td b { color: var(--text); font-weight: 500; }
+        .note { margin-top: 12px; font-size: 12px; color: var(--text-tertiary); line-height: 1.9; }
+        .hub-grid .thumb .head { height: 10px; border-radius: 3px; background: var(--bg-container); border: 1px solid var(--border); }
+        .login-thumb { display: flex; width: 100%; gap: 0; }
+        .login-thumb .l { flex: 1; border-radius: 4px 0 0 4px; background: linear-gradient(150deg,#0b2a5b,#1677ff); }
+        .login-thumb .r { flex: 1; border-radius: 0 4px 4px 0; background: var(--bg-container); border: 1px solid var(--border); border-left: 0; display: grid; place-items: center; }
+        .login-thumb .r i { display: block; width: 44%; height: 6px; border-radius: 3px; background: var(--border-strong); }
+    </style>
+</head>
+<body>
+<div class="hub">
+    <div class="hub-top">
+        <div class="hub-brand">
+            <span class="logo-mark">LH</span>
+            <div>
+                <b>Lihua Admin · 新一代后台管理系统</b>
+                <span>交互原型 v1.0 · 2026-12-27</span>
+            </div>
+        </div>
+        <button class="icon-btn" data-theme-toggle title="切换到暗色"><i data-icon="moon"></i></button>
+    </div>
+
+    <div class="hub-hd">
+        <div>
+            <h1>从「能用」到「好用」的六张关键页面</h1>
+            <p>基于 <b>lihua</b>（Spring Boot 4 单体）与 <b>lihua-web</b>（Vue 3 + Antdv Next）现有能力重建。原型中的字段、菜单、字典均取自两个仓库的真实实现；接口字段为示意，最终以架构师契约为准。</p>
+        </div>
+        <div class="row" style="gap:8px">
+            <span class="tag blue">6 个页面</span>
+            <span class="tag gray">P0 MVP</span>
+            <span class="tag gray">静态可交互</span>
+        </div>
+    </div>
+
+    <div class="hub-grid">
+        <a class="hub-card" href="login.html" target="_blank">
+            <div class="thumb">
+                <div class="login-thumb">
+                    <div class="l"></div>
+                    <div class="r"><i></i></div>
+                </div>
+            </div>
+            <h3>登录页</h3>
+            <p>品牌区 + 表单区；行为验证码、记住账号、注册入口按系统配置显隐。</p>
+            <div class="tags"><span class="tag blue">/login</span><span class="tag gray">沿用 · 视觉重构</span></div>
+        </a>
+
+        <a class="hub-card" href="dashboard.html" target="_blank">
+            <div class="thumb">
+                <div class="bar"></div>
+                <div class="body">
+                    <div style="display:flex;gap:5px">
+                        <div class="line" style="flex:1;height:18px"></div>
+                        <div class="line" style="flex:1;height:18px"></div>
+                        <div class="line" style="flex:1;height:18px"></div>
+                    </div>
+                    <div class="block"></div>
+                    <div class="line short"></div>
+                </div>
+            </div>
+            <h3>工作台 / 首页</h3>
+            <p>指标、趋势、最近登录、待读公告、系统状态与快捷入口，替换原「关于」型首页。</p>
+            <div class="tags"><span class="tag blue">/dashboard</span><span class="tag green">新增</span></div>
+        </a>
+
+        <a class="hub-card" href="user-list.html" target="_blank">
+            <div class="thumb">
+                <div class="bar" style="width:22px"></div>
+                <div class="body">
+                    <div class="line short"></div>
+                    <div class="line" style="height:6px"></div>
+                    <div class="block"></div>
+                </div>
+            </div>
+            <h3>用户管理（列表）</h3>
+            <p>部门树 + 查询 + 批量操作 + 列设置 + 状态开关 + 行内权限按钮。</p>
+            <div class="tags"><span class="tag blue">/system/user</span><span class="tag orange">重构</span></div>
+        </a>
+
+        <a class="hub-card" href="user-form.html" target="_blank">
+            <div class="thumb">
+                <div class="bar"></div>
+                <div class="body">
+                    <div class="line short"></div>
+                    <div class="line" style="height:6px"></div>
+                    <div class="line" style="height:6px"></div>
+                    <div class="line short" style="height:6px"></div>
+                    <div class="block"></div>
+                </div>
+            </div>
+            <h3>用户新增 / 编辑</h3>
+            <p>独立表单页：账号、联系方式、组织与角色三段式，附填写说明与保存影响。</p>
+            <div class="tags"><span class="tag blue">/system/user/edit</span><span class="tag orange">重构</span></div>
+        </a>
+
+        <a class="hub-card" href="role-permission.html" target="_blank">
+            <div class="thumb">
+                <div class="bar" style="width:30px"></div>
+                <div class="body">
+                    <div class="line short"></div>
+                    <div style="display:flex;gap:5px;flex:1">
+                        <div class="block" style="flex:2"></div>
+                        <div class="block" style="flex:1"></div>
+                    </div>
+                </div>
+            </div>
+            <h3>角色与权限分配</h3>
+            <p>角色列表 + 权限树（父子联动、按钮级权限）+ 已授权用户批量维护。</p>
+            <div class="tags"><span class="tag blue">/system/role</span><span class="tag orange">重构</span></div>
+        </a>
+
+        <a class="hub-card" href="notice.html" target="_blank">
+            <div class="thumb">
+                <div class="bar"></div>
+                <div class="body">
+                    <div class="line short"></div>
+                    <div style="display:flex;gap:5px;flex:1">
+                        <div class="block" style="flex:1"></div>
+                        <div class="block" style="flex:1.4;border-color:var(--primary-border)"></div>
+                    </div>
+                </div>
+            </div>
+            <h3>通知公告</h3>
+            <p>列表 + 发布抽屉（富文本、优先级、接收范围、附件）+ 用户端预览。</p>
+            <div class="tags"><span class="tag blue">/system/notice</span><span class="tag gray">沿用 · 改造</span></div>
+        </a>
+    </div>
+
+    <div class="hub-sec">
+        <h2>产品文档</h2>
+        <div class="doc-list">
+            <a class="doc" href="../01-需求与范围-v1.0.md" target="_blank">
+                <span class="d-ico"><i data-icon="file"></i></span>
+                <div class="d-main"><b>01 需求与范围 v1.0</b><span>目标用户、核心场景、功能清单（沿用 / 重构 / 新增）、MVP 边界、待确认契约</span></div>
+                <span class="d-meta">Markdown</span>
+            </a>
+            <a class="doc" href="../02-信息架构与页面清单-v1.0.md" target="_blank">
+                <span class="d-ico"><i data-icon="menu"></i></span>
+                <div class="d-main"><b>02 信息架构与页面清单 v1.0</b><span>菜单结构、5 类页面模板、20 个页面清单、7 条关键流程、页面↔接口映射</span></div>
+                <span class="d-meta">Markdown</span>
+            </a>
+        </div>
+        <div class="note">Markdown 文件在浏览器中直接打开会显示为纯文本，建议用编辑器或代码平台预览。</div>
+    </div>
+
+    <div class="hub-sec">
+        <h2>页面清单与原型覆盖</h2>
+        <table class="page-table">
+            <thead>
+            <tr><th>模块</th><th>页面</th><th>模板</th><th>优先级</th><th>本次原型</th></tr>
+            </thead>
+            <tbody>
+            <tr><td>认证</td><td><b>登录</b></td><td>独立页</td><td>P0</td><td><a href="login.html" target="_blank">login.html</a></td></tr>
+            <tr><td>首页</td><td><b>工作台</b></td><td>T4 看板</td><td>P0</td><td><a href="dashboard.html" target="_blank">dashboard.html</a></td></tr>
+            <tr><td>系统管理</td><td><b>用户管理</b></td><td>T2 主从</td><td>P0</td><td><a href="user-list.html" target="_blank">user-list.html</a></td></tr>
+            <tr><td>系统管理</td><td>用户新增/编辑</td><td>T3 表单</td><td>P0</td><td><a href="user-form.html" target="_blank">user-form.html</a></td></tr>
+            <tr><td>系统管理</td><td><b>角色管理</b></td><td>T2 主从</td><td>P0</td><td><a href="role-permission.html" target="_blank">role-permission.html</a></td></tr>
+            <tr><td>系统管理</td><td>菜单 / 部门 / 岗位</td><td>T1 / 树表</td><td>P0</td><td>未出原型（模式同用户列表）</td></tr>
+            <tr><td>系统管理</td><td>字典管理</td><td>T2 主从</td><td>P0</td><td>未出原型（模式同角色主从页）</td></tr>
+            <tr><td>系统管理</td><td>附件管理</td><td>T1</td><td>P0</td><td>未出原型</td></tr>
+            <tr><td>系统管理</td><td><b>通知公告</b></td><td>T1 + T3</td><td>P0</td><td><a href="notice.html" target="_blank">notice.html</a></td></tr>
+            <tr><td>系统管理</td><td>App 版本管理</td><td>T1</td><td>P1</td><td>未出原型</td></tr>
+            <tr><td>日志管理</td><td>登录日志 / 操作日志</td><td>T1</td><td>P0</td><td>未出原型（含详情抽屉）</td></tr>
+            <tr><td>系统监控</td><td>在线用户 / 缓存 / 服务</td><td>T1 / T5</td><td>P0</td><td>未出原型</td></tr>
+            <tr><td>个人中心</td><td>个人中心 / 系统设置</td><td>分区页</td><td>P0 / P1</td><td>未出原型</td></tr>
+            </tbody>
+        </table>
+        <div class="note">未出原型的页面沿用现有实现，按《信息架构与页面清单》中的模板与规范对齐即可，不重复占位。</div>
+    </div>
+
+    <div class="hub-sec">
+        <h2>设计令牌（与 Antdv Next 对齐）</h2>
+        <div class="tokens">
+            <span class="token"><i style="background:#1677ff"></i>主色 #1677ff</span>
+            <span class="token"><i style="background:#e6f4ff"></i>浅主色 #e6f4ff</span>
+            <span class="token"><i style="background:#52c41a"></i>成功 #52c41a</span>
+            <span class="token"><i style="background:#faad14"></i>警告 #faad14</span>
+            <span class="token"><i style="background:#ff4d4f"></i>错误 #ff4d4f</span>
+            <span class="token"><i style="background:rgba(0,0,0,.88)"></i>正文 88%</span>
+            <span class="token"><i style="background:rgba(0,0,0,.45)"></i>次要 45%</span>
+            <span class="token"><i style="background:#f0f0f0"></i>描边 #f0f0f0</span>
+            <span class="token"><i style="background:#fafafa"></i>表头 #fafafa</span>
+            <span class="token"><b style="font-size:12px">Aa</b> 14px / 1.57</span>
+            <span class="token"><b style="font-size:12px">6px</b> 圆角</span>
+        </div>
+    </div>
+
+    <div class="hub-sec">
+        <h2>查看方式</h2>
+        <div class="hub-list">
+            <div><b>页面标注</b> 每页右下角「查看标注」按钮，展开后可看页面目标、字段规则、交互与接口映射。</div>
+            <div><b>暗色主题</b> 右上角图标切换，偏好写入 localStorage；所有页面均支持暗色。</div>
+            <div><b>菜单折叠</b> 顶栏左侧按钮可折叠侧边栏，状态同样本地记忆。</div>
+            <div><b>交互演示</b> 复选框、状态开关、页签关闭、权限树父子联动、抽屉与预览弹窗均可点击。</div>
+            <div><b>未覆盖页面</b> 点击侧边栏中灰色菜单项会提示「不在本次原型范围」，清单见上方表格。</div>
+            <div><b>响应式</b> 1280px 以下指标卡与查询区自动降列，960px 以下登录页隐藏品牌区。</div>
+        </div>
+    </div>
+</div>
+
+<script src="assets/proto.js"></script>
+</body>
+</html>

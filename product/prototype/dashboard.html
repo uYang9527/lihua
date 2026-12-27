@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工作台 · Lihua Admin 新一代后台管理系统</title>
+    <link rel="stylesheet" href="assets/proto.css">
+    <style>
+        .quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+        .quick {
+            display: flex; flex-direction: column; gap: 6px; padding: 12px;
+            border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+            background: var(--bg-container); transition: all .15s;
+        }
+        .quick:hover { border-color: var(--primary-border); background: var(--primary-bg); color: var(--primary); }
+        .quick .q-ico { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--bg-spotlight); }
+        .quick:hover .q-ico { background: var(--bg-container); color: var(--primary); }
+        .quick span { font-size: 12px; }
+        .chart { display: flex; align-items: flex-end; gap: 12px; height: 148px; padding: 6px 2px 0; border-bottom: 1px solid var(--border); }
+        .chart .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+        .chart .v { font-size: 11px; color: var(--text-tertiary); }
+        .chart .bar { width: 62%; max-width: 54px; border-radius: 6px 6px 2px 2px; background: var(--primary); opacity: .28; }
+        .chart .col.today .bar { opacity: .85; }
+        .chart .x { font-size: 11px; color: var(--text-quaternary); white-space: nowrap; }
+        .notice-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-bottom: 1px dashed var(--border); }
+        .notice-item:last-child { border-bottom: 0; }
+        .notice-item .ttl { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .notice-item .when { font-size: 11px; color: var(--text-quaternary); white-space: nowrap; }
+        .status-list { display: grid; gap: 10px; font-size: 13px; }
+        .status-list .s-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .status-list .s-row .k { color: var(--text-tertiary); }
+        .status-list .s-row .v { color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <!-- 侧边导航 -->
+    <aside class="sider">
+        <div class="logo">
+            <span class="logo-mark">LH</span>
+            <div class="logo-text"><strong>Lihua Admin</strong><span>新一代后台管理系统</span></div>
+        </div>
+        <nav class="nav">
+            <a class="nav-item active" href="dashboard.html"><i data-icon="dashboard"></i><span>工作台</span></a>
+            <div class="nav-group">系统管理</div>
+            <a class="nav-item" href="user-list.html"><i data-icon="user"></i><span>用户管理</span></a>
+            <a class="nav-item" href="role-permission.html"><i data-icon="users"></i><span>角色管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="menu"></i><span>菜单管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dept"></i><span>部门管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="post"></i><span>岗位管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dict"></i><span>字典管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clip"></i><span>附件管理</span></a>
+            <a class="nav-item" href="notice.html"><i data-icon="bell"></i><span>通知公告</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="sparkle"></i><span>App 版本管理</span></a>
+            <div class="nav-group">日志管理</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>登录日志</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>操作日志</span></a>
+            <div class="nav-group">系统监控</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clock"></i><span>定时任务</span><span class="ext">↗</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="users"></i><span>在线用户</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="database"></i><span>缓存监控</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="server"></i><span>服务监控</span></a>
+        </nav>
+        <div class="sider-foot"><span class="dot-live"></span><span class="txt">已连接 · v1.0.0</span></div>
+    </aside>
+
+    <div class="main">
+        <!-- 顶栏 -->
+        <header class="header">
+            <div class="header-left">
+                <button class="icon-btn" data-collapse title="收起/展开菜单"><i data-icon="panel"></i></button>
+                <div class="menu-search">
+                    <i data-icon="search"></i>
+                    <input type="text" placeholder="搜索菜单 / 功能">
+                    <kbd>⌘ K</kbd>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn" data-theme-toggle title="切换到暗色"><i data-icon="moon"></i></button>
+                <button class="icon-btn" title="通知公告"><i data-icon="bell"></i><span class="bell-badge">3</span></button>
+                <button class="icon-btn" title="全屏"><i data-icon="fullscreen"></i></button>
+                <div class="user-chip">
+                    <span class="avatar">李</span>
+                    <div>
+                        <div class="name">李华</div>
+                        <div class="dept">研发部 · 技术负责人</div>
+                    </div>
+                    <i data-icon="down"></i>
+                </div>
+            </div>
+        </header>
+
+        <!-- 多页签 -->
+        <div class="view-tabs">
+            <a class="tab active pinned" href="dashboard.html">工作台</a>
+            <a class="tab" href="user-list.html">用户管理<span class="x">×</span></a>
+            <a class="tab" href="notice.html">通知公告<span class="x">×</span></a>
+        </div>
+
+        <main class="content">
+            <div class="breadcrumb">首页 / <b>工作台</b></div>
+            <div class="page-head">
+                <div>
+                    <h1>下午好，李华</h1>
+                    <div class="sub">2026-12-27 星期日 · 研发部 技术负责人 · 今天有 3 条未读公告，8 人在线</div>
+                </div>
+                <div class="actions">
+                    <button class="btn" data-demo-only><i data-icon="refresh"></i>刷新数据</button>
+                    <button class="btn btn-primary" data-demo-only><i data-icon="plus"></i>新增用户</button>
+                </div>
+            </div>
+
+            <!-- 权限更新提示（permissionUpdate） -->
+            <div class="banner">
+                <i data-icon="sync"></i>
+                <span>你的角色权限已由管理员调整，当前页面数据可能不是最新。刷新后菜单与按钮将同步更新。</span>
+                <button class="btn btn-sm" data-demo-only>立即刷新</button>
+                <i data-icon="close" class="x" onclick="this.parentElement.remove()"></i>
+            </div>
+
+            <!-- 指标卡 -->
+            <div class="stat-grid">
+                <a class="card stat" href="user-list.html">
+                    <div class="label">用户总数 <span class="tag gray">全部部门</span></div>
+                    <div class="value tnum">128<small>人</small></div>
+                    <div class="meta"><span>启用 <b>121</b></span><span>停用 <b>7</b></span></div>
+                    <div class="spark">
+                        <i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i>
+                        <i style="height:66%"></i><i style="height:78%"></i><i style="height:92%" class="hi"></i>
+                    </div>
+                    <span class="ico"><i data-icon="user"></i></span>
+                </a>
+                <div class="card stat">
+                    <div class="label">今日登录 <span class="tag gray">秒级刷新</span></div>
+                    <div class="value tnum">36<small>次</small></div>
+                    <div class="meta"><span>成功 <b>34</b></span><span>失败 <b style="color:var(--error)">2</b></span></div>
+                    <div class="spark">
+                        <i style="height:34%"></i><i style="height:60%"></i><i style="height:44%"></i><i style="height:82%"></i>
+                        <i style="height:58%"></i><i style="height:72%"></i><i style="height:64%" class="hi"></i>
+                    </div>
+                    <span class="ico"><i data-icon="history"></i></span>
+                </div>
+                <div class="card stat">
+                    <div class="label">在线用户</div>
+                    <div class="value tnum">8<small>人</small></div>
+                    <div class="meta"><span>WEB <b>5</b></span><span>移动端 <b>3</b></span></div>
+                    <div class="spark">
+                        <i style="height:50%"></i><i style="height:36%"></i><i style="height:64%"></i><i style="height:52%"></i>
+                        <i style="height:70%"></i><i style="height:46%"></i><i style="height:58%" class="hi"></i>
+                    </div>
+                    <span class="ico"><i data-icon="users"></i></span>
+                </div>
+                <div class="card stat">
+                    <div class="label">未读公告</div>
+                    <div class="value tnum">3<small>条</small></div>
+                    <div class="meta"><span>紧急 <b style="color:var(--error)">1</b></span><span>高 <b>1</b></span></div>
+                    <div class="spark">
+                        <i style="height:66%"></i><i style="height:40%"></i><i style="height:52%"></i><i style="height:30%"></i>
+                        <i style="height:44%"></i><i style="height:36%"></i><i style="height:28%" class="hi"></i>
+                    </div>
+                    <span class="ico"><i data-icon="bell"></i></span>
+                </div>
+            </div>
+
+            <div class="grid-2" style="margin-top:16px">
+                <div>
+                    <!-- 登录趋势 -->
+                    <div class="card">
+                        <div class="card-hd">
+                            <span>近 7 天登录趋势</span>
+                            <span class="small muted">数据来源：登录日志按日聚合（前端计算）</span>
+                        </div>
+                        <div class="card-bd">
+                            <div class="chart">
+                                <div class="col"><span class="v">28</span><div class="bar" style="height:52%"></div><span class="x">12-21</span></div>
+                                <div class="col"><span class="v">41</span><div class="bar" style="height:74%"></div><span class="x">12-22</span></div>
+                                <div class="col"><span class="v">33</span><div class="bar" style="height:60%"></div><span class="x">12-23</span></div>
+                                <div class="col"><span class="v">52</span><div class="bar" style="height:94%"></div><span class="x">12-24</span></div>
+                                <div class="col"><span class="v">47</span><div class="bar" style="height:85%"></div><span class="x">12-25</span></div>
+                                <div class="col"><span class="v">39</span><div class="bar" style="height:70%"></div><span class="x">12-26</span></div>
+                                <div class="col today"><span class="v">36</span><div class="bar" style="height:65%"></div><span class="x">今天</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 最近登录 -->
+                    <div class="card">
+                        <div class="card-hd">
+                            <span>最近登录</span>
+                            <a class="btn-text" href="#" data-demo-only>查看全部 →</a>
+                        </div>
+                        <div class="card-bd flush">
+                            <div class="table-wrap">
+                                <table class="tbl">
+                                    <thead>
+                                    <tr>
+                                        <th>账号</th>
+                                        <th>客户端</th>
+                                        <th>IP / 归属地</th>
+                                        <th>结果</th>
+                                        <th>登录时间</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr>
+                                        <td><div class="cell-user"><span class="avatar">李</span><span class="u-name">李华</span></div></td>
+                                        <td><span class="tag blue">WEB</span></td>
+                                        <td class="num">10.20.31.8 / 内网</td>
+                                        <td><span class="tag green">成功</span></td>
+                                        <td class="num">12-27 13:42</td>
+                                    </tr>
+                                    <tr>
+                                        <td><div class="cell-user"><span class="avatar">王</span><span class="u-name">王敏</span></div></td>
+                                        <td><span class="tag cyan">APP</span></td>
+                                        <td class="num">10.20.44.17 / 内网</td>
+                                        <td><span class="tag green">成功</span></td>
+                                        <td class="num">12-27 13:05</td>
+                                    </tr>
+                                    <tr>
+                                        <td><div class="cell-user"><span class="avatar">赵</span><span class="u-name">赵启明</span></div></td>
+                                        <td><span class="tag blue">WEB</span></td>
+                                        <td class="num">117.136.8.42 / 杭州</td>
+                                        <td><span class="tag red">失败</span></td>
+                                        <td class="num">12-27 12:58</td>
+                                    </tr>
+                                    <tr>
+                                        <td><div class="cell-user"><span class="avatar">陈</span><span class="u-name">陈思远</span></div></td>
+                                        <td><span class="tag blue">WEB</span></td>
+                                        <td class="num">10.20.12.66 / 内网</td>
+                                        <td><span class="tag green">成功</span></td>
+                                        <td class="num">12-27 11:31</td>
+                                    </tr>
+                                    <tr>
+                                        <td><div class="cell-user"><span class="avatar">刘</span><span class="u-name">刘一诺</span></div></td>
+                                        <td><span class="tag purple">微信小程序</span></td>
+                                        <td class="num">223.104.3.19 / 上海</td>
+                                        <td><span class="tag green">成功</span></td>
+                                        <td class="num">12-27 10:07</td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 快捷入口 -->
+                    <div class="card">
+                        <div class="card-hd"><span>快捷入口</span><span class="small muted">按当前账号权限显示</span></div>
+                        <div class="card-bd">
+                            <div class="quick-grid">
+                                <a class="quick" href="user-form.html">
+                                    <span class="q-ico"><i data-icon="userplus"></i></span>
+                                    <span>新增用户</span>
+                                </a>
+                                <a class="quick" href="notice.html">
+                                    <span class="q-ico"><i data-icon="send"></i></span>
+                                    <span>发布公告</span>
+                                </a>
+                                <a class="quick" href="#" data-demo-only>
+                                    <span class="q-ico"><i data-icon="dict"></i></span>
+                                    <span>字典维护</span>
+                                </a>
+                                <a class="quick" href="#" data-demo-only>
+                                    <span class="q-ico"><i data-icon="users"></i></span>
+                                    <span>在线用户</span>
+                                </a>
+                                <a class="quick" href="#" data-demo-only>
+                                    <span class="q-ico"><i data-icon="database"></i></span>
+                                    <span>缓存监控</span>
+                                </a>
+                                <a class="quick" href="#" data-demo-only>
+                                    <span class="q-ico"><i data-icon="server"></i></span>
+                                    <span>服务监控</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <!-- 待读公告 -->
+                    <div class="card">
+                        <div class="card-hd">
+                            <span>待读公告 <span class="tag red">3</span></span>
+                            <a class="btn-text" href="notice.html">全部公告 →</a>
+                        </div>
+                        <div class="card-bd" style="padding-top:4px;padding-bottom:4px">
+                            <div class="notice-item">
+                                <span class="dot-unread"></span>
+                                <div class="grow">
+                                    <div class="ttl">关于 2027 年元旦值班安排的通知</div>
+                                    <div class="row" style="margin-top:4px">
+                                        <span class="tag red">紧急</span>
+                                        <span class="small muted">行政部 · 今天 09:20</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="notice-item">
+                                <span class="dot-unread"></span>
+                                <div class="grow">
+                                    <div class="ttl">新一代后台管理系统上线说明与培训安排</div>
+                                    <div class="row" style="margin-top:4px">
+                                        <span class="tag orange">高</span>
+                                        <span class="small muted">产品部 · 昨天 17:05</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="notice-item">
+                                <span class="dot-unread"></span>
+                                <div class="grow">
+                                    <div class="ttl">信息安全月：请于本月底前完成密码更新</div>
+                                    <div class="row" style="margin-top:4px">
+                                        <span class="tag blue">中</span>
+                                        <span class="small muted">安全组 · 12-25</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="notice-item">
+                                <div class="grow">
+                                    <div class="ttl muted">系统维护窗口调整为每周日 02:00-04:00</div>
+                                    <div class="row" style="margin-top:4px">
+                                        <span class="tag gray">低</span>
+                                        <span class="small muted">运维组 · 12-22 · 已读</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 系统状态 -->
+                    <div class="card">
+                        <div class="card-hd">
+                            <span>系统状态</span>
+                            <button class="tool-icon" data-demo-only title="刷新"><i data-icon="refresh"></i></button>
+                        </div>
+                        <div class="card-bd">
+                            <div class="status-list">
+                                <div class="s-row"><span class="k">服务状态</span><span class="v"><span class="dot-live"></span>正常</span></div>
+                                <div class="s-row"><span class="k">WebSocket</span><span class="v"><span class="dot-live"></span>已连接</span></div>
+                                <div class="s-row"><span class="k">后端版本</span><span class="v">v1.0.0 · Spring Boot 4.1.2</span></div>
+                                <div class="s-row"><span class="k">前端版本</span><span class="v">v1.0.0 · Vue 3.5</span></div>
+                                <div class="s-row"><span class="k">运行环境</span><span class="v">JDK 25 · MySQL 8.0 · Redis</span></div>
+                                <div class="s-row"><span class="k">已运行</span><span class="v tnum">3 天 2 小时</span></div>
+                            </div>
+                            <div class="divider"></div>
+                            <div class="row-between">
+                                <span class="small muted">服务监控详情</span>
+                                <a class="btn-text" href="#" data-demo-only>进入监控 →</a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 我的信息 -->
+                    <div class="card">
+                        <div class="card-hd"><span>我的账号</span></div>
+                        <div class="card-bd">
+                            <dl class="kv">
+                                <dt>登录账号</dt><dd>admin</dd>
+                                <dt>角色</dt><dd><span class="tag blue">平台管理员</span></dd>
+                                <dt>默认部门</dt><dd>研发部</dd>
+                                <dt>岗位</dt><dd>技术负责人</dd>
+                                <dt>上次登录</dt><dd class="tnum">12-26 18:40 · 10.20.31.8</dd>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script type="application/json" id="anno-data">
+{
+  "title": "工作台 · /dashboard",
+  "tags": ["P0", "新增", "T4 看板页"],
+  "sections": [
+    {
+      "h": "页面目标",
+      "items": [
+        "替代现有「关于 / 技术栈 / 更新日志」型首页，回答三个问题：现在有多少人用、有什么需要我处理、系统是否正常。",
+        "所有指标都可下钻到对应列表，并带上筛选条件，避免「看到数字但查不到人」。",
+        "指标卡按权限显隐：无用户查看权限的账号不显示「用户总数」。"
+      ]
+    },
+    {
+      "h": "数据来源（全部复用现有接口）",
+      "items": [
+        "用户总数 / 启用 / 停用：<code>POST /system/user/page</code> 的 <code>total</code>，按状态分别查一次或一次查全量后前端统计。",
+        "今日登录 / 失败数：<code>POST /system/log/login/page</code>，条件为当天 + executeStatus。",
+        "在线用户 / 客户端分布：<code>GET /monitor/loggedUser</code> 列表长度与 clientType 分组。",
+        "未读公告：<code>GET /system/notice/unread/count</code>；待读列表：<code>POST /system/notice/list</code>。",
+        "近 7 天登录趋势：登录日志按日期分页查询后前端聚合（若量大则改由后端聚合接口提供）。",
+        "系统状态：<code>GET /monitor/server</code> + 前端版本常量。"
+      ]
+    },
+    {
+      "h": "交互规则",
+      "items": [
+        "顶部「权限已更新」提示条出现条件：<code>AuthInfo.permissionUpdate = true</code>；点击刷新调用 <code>POST /system/auth/reloadData</code>（或重新拉取 <code>profile/info</code>），不强制退出登录。",
+        "指标卡整卡可点击（第一张进入用户管理并筛选「全部状态」）；趋势、公告、日志行均可下钻。",
+        "在线用户与未读数作为「秒级」信息，允许手动刷新，不做自动轮询，避免无谓请求。",
+        "快捷入口按 <code>permissions</code> 过滤：无 <code>system:user:create</code> 则不渲染「新增用户」。"
+      ]
+    },
+    {
+      "h": "接口映射（示意）",
+      "api": [
+        ["POST", "/system/user/page", "用户总数与状态分布"],
+        ["POST", "/system/log/login/page", "今日登录、失败数、最近登录、趋势"],
+        ["GET", "/monitor/loggedUser", "在线用户与客户端分布"],
+        ["GET", "/system/notice/unread/count", "未读公告数"],
+        ["POST", "/system/notice/list", "待读公告列表"],
+        ["GET", "/monitor/server", "服务状态、JVM、运行时长"]
+      ]
+    },
+    {
+      "h": "待确认",
+      "items": [
+        "若首屏请求数超过 5 个，是否需要后端提供 <code>dashboard/summary</code> 聚合接口（架构师 C3）。",
+        "「上次登录」取登录日志中该账号最近一条成功记录；需确认日志保留周期是否满足。",
+        "趋势图是否需要支持「按部门」「按客户端」维度切换（当前仓库登录日志无部门字段，需后端补充）。"
+      ]
+    }
+  ]
+}
+</script>
+<script src="assets/proto.js"></script>
+</body>
+</html>

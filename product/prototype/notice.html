@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>通知公告 · Lihua Admin 新一代后台管理系统</title>
+    <link rel="stylesheet" href="assets/proto.css">
+    <style>
+        .modal {
+            position: fixed; left: 50%; top: 50%; z-index: 1000;
+            width: 720px; max-width: 92vw; max-height: 84vh;
+            display: flex; flex-direction: column;
+            background: var(--bg-container); border-radius: 10px; box-shadow: var(--shadow);
+            opacity: 0; pointer-events: none; transform: translate(-50%, -46%);
+            transition: opacity .2s, transform .2s;
+        }
+        .modal.show { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+        .modal-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+        .modal-hd h3 { font-size: 16px; }
+        .modal-bd { flex: 1; overflow: auto; padding: 20px; }
+        .modal-ft { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+        .notice-body h3 { font-size: 18px; margin-bottom: 8px; }
+        .notice-body .meta { display: flex; gap: 12px; align-items: center; font-size: 12px; color: var(--text-tertiary); padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+        .notice-body p { line-height: 1.9; margin: 0 0 10px; font-size: 13px; }
+        .notice-body ul { line-height: 1.9; font-size: 13px; padding-left: 20px; }
+        .scope-users { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 34px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 6px; margin-top: 8px; }
+        .attach-box { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 6px; background: var(--bg-spotlight); font-size: 12px; color: var(--text-tertiary); }
+        .attach-file { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-container); font-size: 12px; color: var(--text); }
+        .radio-line { display: flex; gap: 20px; align-items: center; height: 34px; flex-wrap: wrap; }
+        .tip-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-tertiary); }
+    </style>
+</head>
+<body>
+<div class="app">
+    <aside class="sider">
+        <div class="logo">
+            <span class="logo-mark">LH</span>
+            <div class="logo-text"><strong>Lihua Admin</strong><span>新一代后台管理系统</span></div>
+        </div>
+        <nav class="nav">
+            <a class="nav-item" href="dashboard.html"><i data-icon="dashboard"></i><span>工作台</span></a>
+            <div class="nav-group">系统管理</div>
+            <a class="nav-item" href="user-list.html"><i data-icon="user"></i><span>用户管理</span></a>
+            <a class="nav-item" href="role-permission.html"><i data-icon="users"></i><span>角色管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="menu"></i><span>菜单管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dept"></i><span>部门管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="post"></i><span>岗位管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dict"></i><span>字典管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clip"></i><span>附件管理</span></a>
+            <a class="nav-item active" href="notice.html"><i data-icon="bell"></i><span>通知公告</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="sparkle"></i><span>App 版本管理</span></a>
+            <div class="nav-group">日志管理</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>登录日志</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>操作日志</span></a>
+            <div class="nav-group">系统监控</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clock"></i><span>定时任务</span><span class="ext">↗</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="users"></i><span>在线用户</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="database"></i><span>缓存监控</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="server"></i><span>服务监控</span></a>
+        </nav>
+        <div class="sider-foot"><span class="dot-live"></span><span class="txt">已连接 · v1.0.0</span></div>
+    </aside>
+
+    <div class="main">
+        <header class="header">
+            <div class="header-left">
+                <button class="icon-btn" data-collapse title="收起/展开菜单"><i data-icon="panel"></i></button>
+                <div class="menu-search">
+                    <i data-icon="search"></i>
+                    <input type="text" placeholder="搜索菜单 / 功能">
+                    <kbd>⌘ K</kbd>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn" data-theme-toggle title="切换到暗色"><i data-icon="moon"></i></button>
+                <button class="icon-btn" title="通知公告"><i data-icon="bell"></i><span class="bell-badge">3</span></button>
+                <button class="icon-btn" title="全屏"><i data-icon="fullscreen"></i></button>
+                <div class="user-chip">
+                    <span class="avatar">李</span>
+                    <div>
+                        <div class="name">李华</div>
+                        <div class="dept">研发部 · 技术负责人</div>
+                    </div>
+                    <i data-icon="down"></i>
+                </div>
+            </div>
+        </header>
+
+        <div class="view-tabs">
+            <a class="tab pinned" href="dashboard.html">工作台</a>
+            <a class="tab" href="user-list.html">用户管理<span class="x">×</span></a>
+            <a class="tab" href="role-permission.html">角色管理<span class="x">×</span></a>
+            <a class="tab active" href="notice.html">通知公告<span class="x">×</span></a>
+        </div>
+
+        <main class="content">
+            <div class="breadcrumb">系统管理 / <b>通知公告</b></div>
+            <div class="page-head">
+                <div>
+                    <h1>通知公告</h1>
+                    <div class="sub">发布后通过站内铃铛与 WebSocket 实时推送；撤销后用户端不再展示，已读记录保留。</div>
+                </div>
+                <div class="actions">
+                    <button class="btn" data-demo-only><i data-icon="download"></i>导出阅读明细</button>
+                    <button class="btn btn-primary" data-open="notice-drawer"><i data-icon="plus"></i>发布公告</button>
+                </div>
+            </div>
+
+            <div class="banner warn">
+                <i data-icon="info"></i>
+                <span>原型提示：点击右上角「发布公告」可查看发布表单（富文本、优先级、接收范围、附件）。</span>
+                <button class="btn btn-sm" data-open="notice-drawer">打开表单</button>
+            </div>
+
+            <div class="card">
+                <form class="search" id="notice-search" onsubmit="return false">
+                    <div class="field">
+                        <label>公告标题</label>
+                        <div class="control">请输入标题关键字</div>
+                    </div>
+                    <div class="field">
+                        <label>公告类型</label>
+                        <div class="control">全部类型 <i data-icon="down"></i></div>
+                    </div>
+                    <div class="field">
+                        <label>公告状态</label>
+                        <div class="control">全部状态 <i data-icon="down"></i></div>
+                    </div>
+                    <div class="field extra">
+                        <label>优先级别</label>
+                        <div class="control">全部级别 <i data-icon="down"></i></div>
+                    </div>
+                    <div class="field extra">
+                        <label>发布时间</label>
+                        <div class="control"><span class="range">开始日期 → 结束日期</span><i data-icon="calendar"></i></div>
+                    </div>
+                </form>
+                <div class="search-foot">
+                    <button class="btn-text toggle" data-search-toggle="#notice-search">展开筛选</button>
+                    <button class="btn" data-demo-only>重置</button>
+                    <button class="btn btn-primary" data-demo-only><i data-icon="search"></i>查询</button>
+                </div>
+
+                <div class="toolbar">
+                    <button class="btn btn-sm btn-primary" data-open="notice-drawer"><i data-icon="plus"></i>发布公告</button>
+                    <button class="btn btn-sm btn-danger" data-demo-only><i data-icon="trash"></i>删除</button>
+                    <span class="selected-tip" data-selected-tip></span>
+                    <div class="right">
+                        <button class="tool-icon" data-demo-only title="刷新"><i data-icon="refresh"></i></button>
+                        <span class="tool-divider"></span>
+                        <button class="tool-icon" data-demo-only title="列设置"><i data-icon="columns"></i></button>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="tbl" style="min-width:1020px">
+                        <thead>
+                        <tr>
+                            <th class="col-check"><span class="cb select-all"></span></th>
+                            <th>公告标题</th>
+                            <th>类型</th>
+                            <th>状态</th>
+                            <th>发送范围</th>
+                            <th>优先级</th>
+                            <th>发布人 / 时间</th>
+                            <th>阅读</th>
+                            <th class="actions">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td class="col-check"><span class="cb"></span></td>
+                            <td>
+                                <div style="font-size:13px">关于 2027 年元旦值班安排的通知</div>
+                                <div class="small muted">行政部 · 含值班表附件</div>
+                            </td>
+                            <td><span class="tag blue">通知</span></td>
+                            <td><span class="tag green">已发布</span></td>
+                            <td>全部用户 <span class="muted small">128 人</span></td>
+                            <td><span class="tag red">紧急</span></td>
+                            <td>
+                                <div style="font-size:13px">孙琦</div>
+                                <div class="small muted tnum">12-27 09:20</div>
+                            </td>
+                            <td class="num">86 / 128</td>
+                            <td class="actions">
+                                <button class="btn-text" data-open="notice-preview">预览</button>
+                                <button class="btn-text" data-demo-only>阅读情况</button>
+                                <button class="btn-text danger" data-demo-only>撤销</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="col-check"><span class="cb"></span></td>
+                            <td>
+                                <div style="font-size:13px">新一代后台管理系统上线说明与培训安排</div>
+                                <div class="small muted">产品部 · 指定 12 人</div>
+                            </td>
+                            <td><span class="tag purple">公告</span></td>
+                            <td><span class="tag green">已发布</span></td>
+                            <td>指定用户 <span class="muted small">12 人</span></td>
+                            <td><span class="tag orange">高</span></td>
+                            <td>
+                                <div style="font-size:13px">李华</div>
+                                <div class="small muted tnum">12-26 17:05</div>
+                            </td>
+                            <td class="num">12 / 12</td>
+                            <td class="actions">
+                                <button class="btn-text" data-open="notice-preview">预览</button>
+                                <button class="btn-text" data-demo-only>阅读情况</button>
+                                <button class="btn-text danger" data-demo-only>撤销</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="col-check"><span class="cb"></span></td>
+                            <td>
+                                <div style="font-size:13px">信息安全月：请于本月底前完成密码更新</div>
+                                <div class="small muted">安全组</div>
+                            </td>
+                            <td><span class="tag blue">通知</span></td>
+                            <td><span class="tag green">已发布</span></td>
+                            <td>全部用户 <span class="muted small">128 人</span></td>
+                            <td><span class="tag blue">中</span></td>
+                            <td>
+                                <div style="font-size:13px">李华</div>
+                                <div class="small muted tnum">12-25 10:00</div>
+                            </td>
+                            <td class="num">104 / 128</td>
+                            <td class="actions">
+                                <button class="btn-text" data-open="notice-preview">预览</button>
+                                <button class="btn-text" data-demo-only>阅读情况</button>
+                                <button class="btn-text danger" data-demo-only>撤销</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="col-check"><span class="cb"></span></td>
+                            <td>
+                                <div style="font-size:13px">系统维护窗口调整为每周日 02:00-04:00</div>
+                                <div class="small muted">运维组</div>
+                            </td>
+                            <td><span class="tag purple">公告</span></td>
+                            <td><span class="tag gray">已撤销</span></td>
+                            <td>全部用户 <span class="muted small">128 人</span></td>
+                            <td><span class="tag gray">低</span></td>
+                            <td>
+                                <div style="font-size:13px">陈思远</div>
+                                <div class="small muted tnum">12-22 09:00</div>
+                            </td>
+                            <td class="muted">—</td>
+                            <td class="actions">
+                                <button class="btn-text" data-open="notice-preview">预览</button>
+                                <button class="btn-text danger" data-demo-only>删除</button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="col-check"><span class="cb"></span></td>
+                            <td>
+                                <div style="font-size:13px">2026 年度优秀员工评选通知 <span class="tag gray">草稿</span></div>
+                                <div class="small muted">人力资源部 · 未发布</div>
+                            </td>
+                            <td><span class="tag blue">通知</span></td>
+                            <td><span class="tag orange">未发布</span></td>
+                            <td>全部用户 <span class="muted small">128 人</span></td>
+                            <td><span class="tag blue">中</span></td>
+                            <td><div class="small muted tnum">创建 12-21 15:40</div></td>
+                            <td class="muted">—</td>
+                            <td class="actions">
+                                <button class="btn-text" data-open="notice-drawer">编辑</button>
+                                <button class="btn-text" data-demo-only>发布</button>
+                                <button class="btn-text danger" data-demo-only>删除</button>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pager">
+                    <span class="total">共 26 条</span>
+                    <span class="size">10 条/页 <i data-icon="down"></i></span>
+                    <button class="pg" disabled><i data-icon="left"></i></button>
+                    <button class="pg active">1</button>
+                    <button class="pg">2</button>
+                    <button class="pg">3</button>
+                    <button class="pg"><i data-icon="right"></i></button>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<!-- 发布 / 编辑抽屉 -->
+<div class="mask"></div>
+<aside class="drawer" id="notice-drawer">
+    <div class="drawer-hd">
+        <div>
+            <h3>发布公告</h3>
+            <div class="sub">存草稿后可在列表中继续编辑；发布即向接收范围内的用户推送。</div>
+        </div>
+        <button class="icon-btn" data-close="notice-drawer" title="关闭"><i data-icon="close"></i></button>
+    </div>
+    <div class="drawer-bd">
+        <div class="form-grid">
+            <div class="form-item full">
+                <label>公告标题 <span class="req">*</span></label>
+                <div class="input"><input type="text" value="2026 年度优秀员工评选通知" placeholder="请输入标题，80 字以内"><span class="small muted">22 / 80</span></div>
+            </div>
+            <div class="form-item">
+                <label>公告类型 <span class="req">*</span></label>
+                <div class="radio-line">
+                    <span class="radio on" data-group="n-type"><i></i>通知</span>
+                    <span class="radio" data-group="n-type"><i></i>公告</span>
+                </div>
+            </div>
+            <div class="form-item">
+                <label>优先级别 <span class="req">*</span></label>
+                <div class="radio-line">
+                    <span class="radio" data-group="n-pri"><i></i>紧急</span>
+                    <span class="radio" data-group="n-pri"><i></i>高</span>
+                    <span class="radio on" data-group="n-pri"><i></i>中</span>
+                    <span class="radio" data-group="n-pri"><i></i>低</span>
+                </div>
+            </div>
+            <div class="form-item full">
+                <label>接收范围 <span class="req">*</span></label>
+                <div class="radio-line">
+                    <span class="radio" data-group="n-scope"><i></i>全部用户</span>
+                    <span class="radio on" data-group="n-scope"><i></i>指定用户</span>
+                </div>
+                <div class="scope-users">
+                    <span class="tag blue">王敏</span>
+                    <span class="tag blue">陈思远</span>
+                    <span class="tag blue">孙琦</span>
+                    <span class="btn-text">+ 选择用户</span>
+                </div>
+                <span class="help">仅「指定用户」时展示；可选择用户或按部门批量选择</span>
+            </div>
+            <div class="form-item full">
+                <label>公告内容 <span class="req">*</span></label>
+                <div class="editor">
+                    <div class="editor-bar">
+                        <button type="button" title="加粗"><b>B</b></button>
+                        <button type="button" title="斜体"><i style="font-family:serif">I</i></button>
+                        <button type="button" title="下划线"><u>U</u></button>
+                        <span class="sep"></span>
+                        <button type="button" title="标题">H</button>
+                        <button type="button" title="引用">“</button>
+                        <span class="sep"></span>
+                        <button type="button" title="无序列表">≡</button>
+                        <button type="button" title="有序列表">1.</button>
+                        <span class="sep"></span>
+                        <button type="button" title="链接"><i data-icon="external"></i></button>
+                        <button type="button" title="图片"><i data-icon="eye"></i></button>
+                        <button type="button" title="附件"><i data-icon="clip"></i></button>
+                        <span class="sep"></span>
+                        <button type="button" title="撤销"><i data-icon="history"></i></button>
+                    </div>
+                    <div class="editor-bd" contenteditable="true">
+                        <h4>关于开展 2026 年度优秀员工评选的通知</h4>
+                        <p>各部门：</p>
+                        <p>为表彰在本年度工作中表现突出的员工，公司决定开展 2026 年度优秀员工评选工作，现将有关事项通知如下：</p>
+                        <ul>
+                            <li>评选范围：截至 2026 年 12 月 31 日在职的全体员工；</li>
+                            <li>推荐方式：由部门负责人提名，于 2027 年 1 月 8 日前提交至人力资源部；</li>
+                            <li>评选结果将于 2027 年 1 月 20 日前公示。</li>
+                        </ul>
+                        <p>请各部门积极组织推荐。</p>
+                    </div>
+                </div>
+                <span class="help">支持富文本；发布后内容不可修改，如需变更请撤销后重新发布</span>
+            </div>
+            <div class="form-item full">
+                <label>附件</label>
+                <div class="attach-box">
+                    <i data-icon="clip"></i>
+                    <span>支持图片、PDF、Office 文档；大文件自动分片上传，重复文件秒传</span>
+                    <button class="btn btn-sm" style="margin-left:auto" data-demo-only>选择文件</button>
+                </div>
+                <div class="row" style="margin-top:8px">
+                    <span class="attach-file"><i data-icon="file"></i>优秀员工推荐表.docx <span class="muted">36 KB</span></span>
+                    <button class="btn-text danger" data-demo-only>移除</button>
+                </div>
+            </div>
+            <div class="form-item full">
+                <label>定时发布</label>
+                <div class="row" style="height:34px">
+                    <button class="switch"></button>
+                    <span class="small muted">开启后需选择发布时间（仓库现有字段为 releaseTime，定时能力待架构师确认）</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="drawer-ft">
+        <span class="left">草稿保存于服务端，仅创建人可见</span>
+        <button class="btn" data-close="notice-drawer">取消</button>
+        <button class="btn" data-demo-only>存草稿</button>
+        <button class="btn btn-primary" data-demo-only><i data-icon="send"></i>立即发布</button>
+    </div>
+</aside>
+
+<!-- 预览弹窗 -->
+<div class="modal" id="notice-preview">
+    <div class="modal-hd">
+        <div>
+            <h3>公告预览</h3>
+            <div class="small muted" style="margin-top:2px">用户端阅读视图 · 打开即标记已读</div>
+        </div>
+        <button class="icon-btn" data-close="notice-preview" title="关闭"><i data-icon="close"></i></button>
+    </div>
+    <div class="modal-bd">
+        <div class="notice-body">
+            <h3>关于 2027 年元旦值班安排的通知</h3>
+            <div class="meta">
+                <span class="tag blue">通知</span>
+                <span class="tag red">紧急</span>
+                <span>行政部 · 孙琦</span>
+                <span>2026-12-27 09:20</span>
+            </div>
+            <p>各位同事：</p>
+            <p>根据国务院办公厅通知精神，结合公司实际情况，现将 2027 年元旦放假及值班安排通知如下：</p>
+            <ul>
+                <li>放假时间：2027 年 1 月 1 日（周五）至 1 月 3 日（周日），共 3 天；</li>
+                <li>值班安排：各部门安排 1 名值班人员，值班表见附件；</li>
+                <li>值班期间如遇紧急情况，请及时联系行政部值班电话。</li>
+            </ul>
+            <p>请各部门于 12 月 29 日前将值班人员名单反馈至行政部。</p>
+            <div class="row" style="margin-top:14px">
+                <span class="attach-file"><i data-icon="file"></i>2027年元旦值班表.xlsx <span class="muted">18 KB</span></span>
+                <button class="btn-text" data-demo-only>下载</button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-ft">
+        <button class="btn" data-close="notice-preview">关闭</button>
+        <button class="btn" data-demo-only><i data-icon="star"></i>收藏</button>
+        <button class="btn btn-primary" data-demo-only>查看阅读情况</button>
+    </div>
+</div>
+
+<script type="application/json" id="anno-data">
+{
+  "title": "通知公告 · /system/notice",
+  "tags": ["P0", "沿用（发布页改造）", "T1 + T3"],
+  "sections": [
+    {
+      "h": "页面目标",
+      "items": [
+        "管理端一次完成：写公告 → 定接收范围 → 发布 / 撤销 → 跟踪阅读情况。",
+        "发布表单从 Modal 改为右侧抽屉：富文本编辑区需要高度，且要能同时对照列表确认标题重名。",
+        "用户侧同一份内容通过铃铛（通知/公告双 Tab）+ WebSocket 实时推送触达，未读数来自 <code>unread/count</code>。"
+      ]
+    },
+    {
+      "h": "状态与规则",
+      "items": [
+        "状态：未发布（草稿）→ 已发布 → 已撤销（字典 <code>sys_notice_status</code>）。",
+        "类型：通知 / 公告；优先级：紧急 / 高 / 中 / 低（均为现有字典）。",
+        "接收范围：全部用户 或 指定用户（选择用户组件，支持按部门批量选人）。",
+        "已发布内容不可编辑，需撤销后重新发布；已发布公告删除前必须先撤销。",
+        "发布后统计阅读情况：已读人数 / 目标人数，明细可导出。"
+      ]
+    },
+    {
+      "h": "交互规则",
+      "items": [
+        "「存草稿」不校验完整性（仅标题必填），「立即发布」强校验标题、内容、范围。",
+        "切换「指定用户」时才展示选人区域；切回全部用户保留已选但不提交。",
+        "预览弹窗按用户端样式渲染，含附件下载；预览不改变阅读状态，打开详情才标记已读（需与后端确认口径）。",
+        "撤销需二次确认，并提示「已读记录保留，用户端不再展示」。",
+        "富文本禁止粘贴外部脚本，后端入库前做 XSS 过滤。"
+      ]
+    },
+    {
+      "h": "接口映射（示意）",
+      "api": [
+        ["POST", "/system/notice/page", "管理端分页"],
+        ["POST", "/system/notice", "新增 / 更新公告（含 userIdList）"],
+        ["POST", "/system/notice/release/{id}", "发布"],
+        ["POST", "/system/notice/revoke/{id}", "撤销"],
+        ["GET", "/system/notice/preview/{id}", "预览内容"],
+        ["GET", "/system/notice/managePreview/{id}", "管理端预览（区分已读状态处理）"],
+        ["POST", "/system/notice/readInfo", "阅读情况分页（已读用户）"],
+        ["GET", "/system/notice/unread/count", "用户端未读数"],
+        ["POST", "/system/notice/read/{noticeId}", "标记已读"],
+        ["POST", "/system/notice/star/{noticeId}/{star}", "收藏 / 取消收藏"]
+      ]
+    },
+    {
+      "h": "待确认",
+      "items": [
+        "阅读率分母（目标人数）目前无直接字段，需要后端返回或前端按范围估算（全部用户取用户总数）。",
+        "「定时发布」当前无调度实现，<code>releaseTime</code> 仅记录发布时间；若需要需架构师评估。",
+        "公告附件复用附件能力时，业务编码 <code>businessCode</code> 的取值规则需与架构师约定。"
+      ]
+    }
+  ]
+}
+</script>
+<script src="assets/proto.js"></script>
+</body>
+</html>

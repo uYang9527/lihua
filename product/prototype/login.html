@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 · Lihua Admin 新一代后台管理系统</title>
+    <link rel="stylesheet" href="assets/proto.css">
+</head>
+<body>
+<div class="login-page">
+    <!-- 左：品牌区 -->
+    <section class="login-hero">
+        <div class="hero-brand">
+            <span class="logo-mark">LH</span>
+            <div>
+                <strong>Lihua Admin</strong>
+                <span>REBUILD · 2026</span>
+            </div>
+        </div>
+
+        <div>
+            <h1>一个后台，<br>管好<em>组织、权限与内容</em>。</h1>
+            <p class="cap">基于 Spring Boot 4 与 Vue 3 重建的一体化权限管理平台：动态菜单、按钮级权限、字典、附件、通知与运行监控，收敛在同一套工作台中。</p>
+
+            <ul class="hero-points">
+                <li>
+                    <span class="badge"><i data-icon="shield"></i></span>
+                    <div>
+                        <b>菜单即权限</b>
+                        <span>目录 / 页面 / 链接 / 按钮四类节点，角色勾选即生效</span>
+                    </div>
+                </li>
+                <li>
+                    <span class="badge"><i data-icon="database"></i></span>
+                    <div>
+                        <b>主数据开箱即用</b>
+                        <span>部门、岗位、字典、附件、公告，配置后可直接被业务引用</span>
+                    </div>
+                </li>
+                <li>
+                    <span class="badge"><i data-icon="monitor"></i></span>
+                    <div>
+                        <b>可观测的会话</b>
+                        <span>在线用户、登录日志、强退与缓存监控，问题定位到人</span>
+                    </div>
+                </li>
+                <li>
+                    <span class="badge"><i data-icon="sparkle"></i></span>
+                    <div>
+                        <b>属于自己的工作台</b>
+                        <span>多页签、明暗主题、锁屏与默认部门，偏好随账号保存</span>
+                    </div>
+                </li>
+            </ul>
+        </div>
+
+        <div class="hero-foot">
+            <span class="dot-live"></span>
+            <span>服务连接正常 · v1.0.0</span>
+            <span>© 2026 Lihua Admin</span>
+        </div>
+    </section>
+
+    <!-- 右：登录表单 -->
+    <section class="login-panel">
+        <button class="icon-btn theme-toggle" data-theme-toggle title="切换到暗色"><i data-icon="moon"></i></button>
+
+        <div class="login-card">
+            <h2>欢迎登录</h2>
+            <p class="sub">使用企业账号进入管理后台，权限由管理员统一分配。</p>
+
+            <form onsubmit="return false">
+                <div class="login-field">
+                    <div class="lb"><span>账号</span><span class="muted">支持用户名</span></div>
+                    <div class="login-input">
+                        <i data-icon="user"></i>
+                        <input type="text" value="admin" autocomplete="username" aria-label="账号">
+                    </div>
+                </div>
+
+                <div class="login-field">
+                    <div class="lb"><span>密码</span></div>
+                    <div class="login-input">
+                        <i data-icon="lock"></i>
+                        <input type="password" value="123456" autocomplete="current-password" aria-label="密码">
+                        <button type="button" class="icon-btn" style="width:24px;height:24px" title="显示密码"><i data-icon="eye"></i></button>
+                    </div>
+                </div>
+
+                <!-- 行为验证码（系统设置开启时出现） -->
+                <div class="captcha-box">
+                    <i data-icon="shield"></i>
+                    <span>安全验证</span>
+                    <span class="slider"></span>
+                    <span class="knob"><i data-icon="right"></i></span>
+                    <span class="muted">拖动滑块完成拼图</span>
+                </div>
+
+                <div class="login-row">
+                    <label class="row" style="cursor:pointer">
+                        <span class="cb checked"></span>
+                        <span>记住账号</span>
+                    </label>
+                    <a href="#" data-demo-only>忘记密码？</a>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-lg">登 录</button>
+
+                <div class="login-error"><i data-icon="alert"></i>账号或密码错误，请重新输入（错误示意）</div>
+            </form>
+
+            <p class="login-note">还没有账号？<a href="#" data-demo-only>快速注册</a>（仅系统开启自助注册时展示）</p>
+        </div>
+
+        <div class="login-foot">建议使用 Chrome / Edge 最新版本 · 登录即表示你已阅读并同意内部安全规范</div>
+    </section>
+</div>
+
+<!-- 页面标注 -->
+<script type="application/json" id="anno-data">
+{
+  "title": "登录页 · /login",
+  "tags": ["P0", "沿用（视觉重构）", "匿名可访问"],
+  "sections": [
+    {
+      "h": "页面目标",
+      "items": [
+        "三条路径收口在此：正常登录、自助注册（可关闭）、锁屏解锁后的返回登录。",
+        "登录前先探测系统配置，避免「验证码弹不出来」「注册入口本不该出现」这类状态错乱。",
+        "服务不可达时给出可重试的明确提示，而不是让按钮一直转圈。"
+      ]
+    },
+    {
+      "h": "字段与校验",
+      "items": [
+        "账号：必填，用户名登录（当前后端 <code>SysLoginUserDTO</code> 仅 username / password / captchaVerification 三个字段）。",
+        "密码：必填，暗文；勾选「记住账号」后本地记住账号密码（沿用 <code>helpers/remember.ts</code>，需提示风险）。",
+        "验证码：由系统设置 <code>enableCaptcha</code> 控制，tianai 行为验证码，通过后拿到 <code>captchaVerification</code> 随登录请求提交。",
+        "登录失败不清空账号，仅在表单下方展示内联错误。"
+      ]
+    },
+    {
+      "h": "交互规则",
+      "items": [
+        "进入页面并行探测 <code>enableCaptcha</code>、<code>enableSignUp</code>、<code>enableGrayMode</code>：前者决定验证码，中者决定注册入口，后者决定全站灰度。",
+        "点击登录 → 复探服务可达性 →（验证码开启时）弹行为验证 → 提交登录。",
+        "登录成功后拉取 <code>profile/info</code> 建立动态路由与权限，再跳转工作台；WebSocket 连接失败不阻塞进入。",
+        "密码过期 / 首次登录等情况由 <code>postLoginCheck</code> 返回，跳转个人中心或信息补全步骤。",
+        "右上角主题切换对登录页同样生效（明/暗/跟随系统）。"
+      ]
+    },
+    {
+      "h": "接口映射（示意）",
+      "api": [
+        ["POST", "/captcha/get", "获取行为验证码"],
+        ["POST", "/captcha/check", "校验验证码，返回 captchaVerification"],
+        ["POST", "/system/auth/login", "登录，返回 token"],
+        ["GET", "/system/profile/info", "登录后一次性返回 permissions / routers / roles / depts / posts"],
+        ["GET", "/system/profile/postLoginCheck", "密码过期、首次登录等提示"],
+        ["GET", "/system/setting/base/enableCaptcha", "登录前配置探测"]
+      ]
+    },
+    {
+      "h": "原型说明与待确认",
+      "items": [
+        "原型为静态演示：验证码滑块、登录按钮不发起请求；错误提示为示意，默认隐藏。",
+        "待确认：是否需要「忘记密码」自助找回（当前仓库无此接口，若需要需架构师新增）。",
+        "待确认：失败次数锁定策略是否复用「同账号登录限制」设置，还是独立策略。"
+      ]
+    }
+  ]
+}
+</script>
+
+<script src="assets/proto.js"></script>
+</body>
+</html>

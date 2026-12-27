@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户管理 · Lihua Admin 新一代后台管理系统</title>
+    <link rel="stylesheet" href="assets/proto.css">
+    <style>
+        .split { display: flex; align-items: stretch; min-height: 620px; }
+        .split-aside { width: 236px; flex: none; padding: 12px; border-right: 1px solid var(--border); }
+        .split-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .panel-title { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 10px; font-size: 13px; font-weight: 500; }
+        .tree-scroll { max-height: 560px; overflow: auto; }
+        .aside-search { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; margin-bottom: 8px; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--text-quaternary); font-size: 12px; }
+        .aside-search svg { width: 12px; height: 12px; opacity: .4; }
+        .tbl-wrap { overflow: auto; }
+        .tbl-users { min-width: 980px; }
+        .user-cell { display: flex; align-items: center; gap: 8px; }
+        .user-cell .meta { min-width: 0; }
+        .user-cell .u1 { font-size: 13px; line-height: 1.3; }
+        .user-cell .u2 { font-size: 11px; color: var(--text-tertiary); line-height: 1.3; }
+        .status-cell { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+        .tbl-users td, .tbl-users th { padding-left: 10px; padding-right: 10px; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <aside class="sider">
+        <div class="logo">
+            <span class="logo-mark">LH</span>
+            <div class="logo-text"><strong>Lihua Admin</strong><span>新一代后台管理系统</span></div>
+        </div>
+        <nav class="nav">
+            <a class="nav-item" href="dashboard.html"><i data-icon="dashboard"></i><span>工作台</span></a>
+            <div class="nav-group">系统管理</div>
+            <a class="nav-item active" href="user-list.html"><i data-icon="user"></i><span>用户管理</span></a>
+            <a class="nav-item" href="role-permission.html"><i data-icon="users"></i><span>角色管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="menu"></i><span>菜单管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dept"></i><span>部门管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="post"></i><span>岗位管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dict"></i><span>字典管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clip"></i><span>附件管理</span></a>
+            <a class="nav-item" href="notice.html"><i data-icon="bell"></i><span>通知公告</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="sparkle"></i><span>App 版本管理</span></a>
+            <div class="nav-group">日志管理</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>登录日志</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>操作日志</span></a>
+            <div class="nav-group">系统监控</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clock"></i><span>定时任务</span><span class="ext">↗</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="users"></i><span>在线用户</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="database"></i><span>缓存监控</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="server"></i><span>服务监控</span></a>
+        </nav>
+        <div class="sider-foot"><span class="dot-live"></span><span class="txt">已连接 · v1.0.0</span></div>
+    </aside>
+
+    <div class="main">
+        <header class="header">
+            <div class="header-left">
+                <button class="icon-btn" data-collapse title="收起/展开菜单"><i data-icon="panel"></i></button>
+                <div class="menu-search">
+                    <i data-icon="search"></i>
+                    <input type="text" placeholder="搜索菜单 / 功能">
+                    <kbd>⌘ K</kbd>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn" data-theme-toggle title="切换到暗色"><i data-icon="moon"></i></button>
+                <button class="icon-btn" title="通知公告"><i data-icon="bell"></i><span class="bell-badge">3</span></button>
+                <button class="icon-btn" title="全屏"><i data-icon="fullscreen"></i></button>
+                <div class="user-chip">
+                    <span class="avatar">李</span>
+                    <div>
+                        <div class="name">李华</div>
+                        <div class="dept">研发部 · 技术负责人</div>
+                    </div>
+                    <i data-icon="down"></i>
+                </div>
+            </div>
+        </header>
+
+        <div class="view-tabs">
+            <a class="tab pinned" href="dashboard.html">工作台</a>
+            <a class="tab active" href="user-list.html">用户管理<span class="x">×</span></a>
+            <a class="tab" href="notice.html">通知公告<span class="x">×</span></a>
+        </div>
+
+        <main class="content">
+            <div class="breadcrumb">系统管理 / <b>用户管理</b></div>
+            <div class="page-head">
+                <div>
+                    <h1>用户管理</h1>
+                    <div class="sub">维护账号、所属部门与角色；离职请「停用」而非直接删除，以保证日志可追溯。</div>
+                </div>
+                <div class="actions">
+                    <button class="btn" data-demo-only><i data-icon="upload"></i>导入</button>
+                    <button class="btn" data-demo-only><i data-icon="download"></i>导出</button>
+                    <a class="btn btn-primary" href="user-form.html"><i data-icon="plus"></i>新增用户</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="split">
+                    <!-- 左：部门树 -->
+                    <aside class="split-aside">
+                        <div class="panel-title">组织架构 <span class="tag gray">128 人</span></div>
+                        <div class="aside-search"><i data-icon="search"></i>搜索部门</div>
+                        <div class="tree-scroll">
+                            <div class="tree" data-select="single">
+                                <div class="tree-node active">
+                                    <span class="caret open"><i data-icon="right"></i></span>
+                                    <i data-icon="dept" class="ico"></i>
+                                    <span>狸花科技</span>
+                                    <span class="count">128</span>
+                                </div>
+                                <div class="tree-children">
+                                    <div class="tree-node">
+                                        <span class="caret open"><i data-icon="right"></i></span>
+                                        <i data-icon="dept" class="ico"></i>
+                                        <span>研发部</span>
+                                        <span class="count">46</span>
+                                    </div>
+                                    <div class="tree-children">
+                                        <div class="tree-node">
+                                            <span class="caret"></span>
+                                            <i data-icon="dept" class="ico"></i>
+                                            <span>前端组</span>
+                                            <span class="count">12</span>
+                                        </div>
+                                        <div class="tree-node">
+                                            <span class="caret"></span>
+                                            <i data-icon="dept" class="ico"></i>
+                                            <span>后端组</span>
+                                            <span class="count">21</span>
+                                        </div>
+                                    </div>
+                                    <div class="tree-node">
+                                        <span class="caret"></span>
+                                        <i data-icon="dept" class="ico"></i>
+                                        <span>产品部</span>
+                                        <span class="count">18</span>
+                                    </div>
+                                    <div class="tree-node">
+                                        <span class="caret"></span>
+                                        <i data-icon="dept" class="ico"></i>
+                                        <span>市场部</span>
+                                        <span class="count">32</span>
+                                    </div>
+                                    <div class="tree-node">
+                                        <span class="caret"></span>
+                                        <i data-icon="dept" class="ico"></i>
+                                        <span>行政部</span>
+                                        <span class="count">14</span>
+                                    </div>
+                                    <div class="tree-node">
+                                        <span class="caret"></span>
+                                        <i data-icon="dept" class="ico"></i>
+                                        <span>已停用部门</span>
+                                        <span class="count">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="divider"></div>
+                        <div class="small muted" style="padding:0 4px;line-height:1.8">选中部门后默认包含下级部门，可在查询区关闭「包含下级」。</div>
+                    </aside>
+
+                    <!-- 右：查询 + 列表 -->
+                    <div class="split-main">
+                        <form class="search" id="user-search" onsubmit="return false">
+                            <div class="field">
+                                <label>用户名</label>
+                                <div class="control">请输入用户名</div>
+                            </div>
+                            <div class="field">
+                                <label>昵称</label>
+                                <div class="control">请输入昵称</div>
+                            </div>
+                            <div class="field">
+                                <label>手机号码</label>
+                                <div class="control">请输入手机号</div>
+                            </div>
+                            <div class="field extra">
+                                <label>状态</label>
+                                <div class="control">全部状态 <i data-icon="down"></i></div>
+                            </div>
+                            <div class="field extra">
+                                <label>注册类型</label>
+                                <div class="control">全部类型 <i data-icon="down"></i></div>
+                            </div>
+                            <div class="field extra">
+                                <label>创建时间</label>
+                                <div class="control"><span class="range">开始日期 → 结束日期</span><i data-icon="calendar"></i></div>
+                            </div>
+                        </form>
+                        <div class="search-foot">
+                            <button class="btn-text toggle" data-search-toggle="#user-search">展开筛选</button>
+                            <button class="btn" data-demo-only>重置</button>
+                            <button class="btn btn-primary" data-demo-only><i data-icon="search"></i>查询</button>
+                        </div>
+
+                        <div class="toolbar">
+                            <a class="btn btn-primary btn-sm" href="user-form.html"><i data-icon="plus"></i>新增</a>
+                            <button class="btn btn-sm btn-danger" data-demo-only><i data-icon="trash"></i>删除</button>
+                            <button class="btn btn-sm" data-demo-only><i data-icon="upload"></i>导入</button>
+                            <button class="btn btn-sm" data-demo-only><i data-icon="download"></i>导出</button>
+                            <span class="selected-tip" data-selected-tip></span>
+                            <div class="right">
+                                <button class="tool-icon" data-demo-only title="刷新"><i data-icon="refresh"></i></button>
+                                <span class="tool-divider"></span>
+                                <button class="tool-icon" data-demo-only title="列设置：显示/隐藏、拖动排序、固定列"><i data-icon="columns"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap tbl-wrap">
+                            <table class="tbl tbl-users">
+                                <thead>
+                                <tr>
+                                    <th class="col-check"><span class="cb select-all"></span></th>
+                                    <th>用户名</th>
+                                    <th>所属部门</th>
+                                    <th>手机号码</th>
+                                    <th>状态</th>
+                                    <th>注册类型</th>
+                                    <th>创建时间</th>
+                                    <th class="actions">操作</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr>
+                                    <td class="col-check"><span class="cb"></span></td>
+                                    <td>
+                                        <div class="user-cell">
+                                            <span class="avatar">李</span>
+                                            <div class="meta">
+                                                <div class="u1">admin</div>
+                                                <div class="u2">李华</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="tag gray">研发部</span></td>
+                                    <td class="num">138****0001</td>
+                                    <td>
+                                        <span class="status-cell">
+                                            <button class="switch on" disabled></button>
+                                            <span class="switch-label">正常</span>
+                                        </span>
+                                    </td>
+                                    <td><span class="tag gray">管理员注册</span></td>
+                                    <td class="num">2024-04-02 13:40</td>
+                                    <td class="actions">
+                                        <a class="btn-text" href="user-form.html">编辑</a>
+                                        <button class="btn-text" data-demo-only>重置密码</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="col-check"><span class="cb"></span></td>
+                                    <td>
+                                        <div class="user-cell">
+                                            <span class="avatar" style="background:linear-gradient(135deg,#722ed1,#b37feb)">王</span>
+                                            <div class="meta">
+                                                <div class="u1">wangmin</div>
+                                                <div class="u2">王敏</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="tag gray">研发部</span><span class="tag gray">前端组</span></td>
+                                    <td class="num">139****2210</td>
+                                    <td>
+                                        <span class="status-cell">
+                                            <button class="switch on"></button>
+                                            <span class="switch-label">正常</span>
+                                        </span>
+                                    </td>
+                                    <td><span class="tag gray">管理员注册</span></td>
+                                    <td class="num">2025-03-11 09:22</td>
+                                    <td class="actions">
+                                        <a class="btn-text" href="user-form.html">编辑</a>
+                                        <button class="btn-text" data-demo-only>重置密码</button>
+                                        <button class="btn-text danger" data-demo-only>删除</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="col-check"><span class="cb"></span></td>
+                                    <td>
+                                        <div class="user-cell">
+                                            <span class="avatar" style="background:linear-gradient(135deg,#13c2c2,#5cdbd3)">陈</span>
+                                            <div class="meta">
+                                                <div class="u1">chensiyuan</div>
+                                                <div class="u2">陈思远</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="tag gray">研发部</span><span class="tag gray">后端组</span></td>
+                                    <td class="num">137****8842</td>
+                                    <td>
+                                        <span class="status-cell">
+                                            <button class="switch on"></button>
+                                            <span class="switch-label">正常</span>
+                                        </span>
+                                    </td>
+                                    <td><span class="tag gray">用户自助注册</span></td>
+                                    <td class="num">2025-07-08 16:03</td>
+                                    <td class="actions">
+                                        <a class="btn-text" href="user-form.html">编辑</a>
+                                        <button class="btn-text" data-demo-only>重置密码</button>
+                                        <button class="btn-text danger" data-demo-only>删除</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="col-check"><span class="cb"></span></td>
+                                    <td>
+                                        <div class="user-cell">
+                                            <span class="avatar" style="background:linear-gradient(135deg,#fa8c16,#ffc069)">赵</span>
+                                            <div class="meta">
+                                                <div class="u1">zhaoqiming</div>
+                                                <div class="u2">赵启明</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="tag gray">产品部</span></td>
+                                    <td class="num">136****7751</td>
+                                    <td>
+                                        <span class="status-cell">
+                                            <button class="switch"></button>
+                                            <span class="switch-label">停用</span>
+                                        </span>
+                                    </td>
+                                    <td><span class="tag gray">批量导入注册</span></td>
+                                    <td class="num">2025-09-19 11:47</td>
+                                    <td class="actions">
+                                        <a class="btn-text" href="user-form.html">编辑</a>
+                                        <button class="btn-text" data-demo-only>重置密码</button>
+                                        <button class="btn-text danger" data-demo-only>删除</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="col-check"><span class="cb"></span></td>
+                                    <td>
+                                        <div class="user-cell">
+                                            <span class="avatar" style="background:linear-gradient(135deg,#eb2f96,#ff85c0)">刘</span>
+                                            <div class="meta">
+                                                <div class="u1">liuyinuo</div>
+                                                <div class="u2">刘一诺</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="tag gray">市场部</span></td>
+                                    <td class="num">135****3368</td>
+                                    <td>
+                                        <span class="status-cell">
+                                            <button class="switch on"></button>
+                                            <span class="switch-label">正常</span>
+                                        </span>
+                                    </td>
+                                    <td><span class="tag gray">用户自助注册</span></td>
+                                    <td class="num">2026-01-15 10:18</td>
+                                    <td class="actions">
+                                        <a class="btn-text" href="user-form.html">编辑</a>
+                                        <button class="btn-text" data-demo-only>重置密码</button>
+                                        <button class="btn-text danger" data-demo-only>删除</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="col-check"><span class="cb"></span></td>
+                                    <td>
+                                        <div class="user-cell">
+                                            <span class="avatar" style="background:linear-gradient(135deg,#52c41a,#95de64)">孙</span>
+                                            <div class="meta">
+                                                <div class="u1">sunqi</div>
+                                                <div class="u2">孙琦</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="tag gray">行政部</span></td>
+                                    <td class="num">188****0092</td>
+                                    <td>
+                                        <span class="status-cell">
+                                            <button class="switch on"></button>
+                                            <span class="switch-label">正常</span>
+                                        </span>
+                                    </td>
+                                    <td><span class="tag gray">管理员注册</span></td>
+                                    <td class="num">2026-05-06 14:55</td>
+                                    <td class="actions">
+                                        <a class="btn-text" href="user-form.html">编辑</a>
+                                        <button class="btn-text" data-demo-only>重置密码</button>
+                                        <button class="btn-text danger" data-demo-only>删除</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="col-check"><span class="cb"></span></td>
+                                    <td>
+                                        <div class="user-cell">
+                                            <span class="avatar" style="background:linear-gradient(135deg,#2f54eb,#85a5ff)">黄</span>
+                                            <div class="meta">
+                                                <div class="u1">huangbo</div>
+                                                <div class="u2">黄博</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td><span class="tag gray">研发部</span><span class="tag gray">后端组</span></td>
+                                    <td class="num">150****6631</td>
+                                    <td>
+                                        <span class="status-cell">
+                                            <button class="switch on"></button>
+                                            <span class="switch-label">正常</span>
+                                        </span>
+                                    </td>
+                                    <td><span class="tag gray">批量导入注册</span></td>
+                                    <td class="num">2026-11-02 09:06</td>
+                                    <td class="actions">
+                                        <a class="btn-text" href="user-form.html">编辑</a>
+                                        <button class="btn-text" data-demo-only>重置密码</button>
+                                        <button class="btn-text danger" data-demo-only>删除</button>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="pager">
+                            <span class="total">共 128 条</span>
+                            <span class="size">10 条/页 <i data-icon="down"></i></span>
+                            <button class="pg" disabled><i data-icon="left"></i></button>
+                            <button class="pg active">1</button>
+                            <button class="pg">2</button>
+                            <button class="pg">3</button>
+                            <button class="pg">…</button>
+                            <button class="pg">13</button>
+                            <button class="pg"><i data-icon="right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script type="application/json" id="anno-data">
+{
+  "title": "用户管理 · /system/user",
+  "tags": ["P0", "重构", "T2 主从页"],
+  "sections": [
+    {
+      "h": "页面目标",
+      "items": [
+        "一处完成：按组织找人和按条件找人；账号状态维护；批量导入导出；重置密码。",
+        "把原「列表 + 弹窗表单」拆为「列表页 + 独立表单页」：用户字段十余项 + 角色/部门/岗位三组多选，弹窗已承载不下。",
+        "所有写操作按钮受 <code>system:user:*</code> 控制，无权限时不渲染（不是禁用）。"
+      ]
+    },
+    {
+      "h": "结构说明",
+      "items": [
+        "左侧部门树：默认选中根部门并包含下级；树节点展示该部门人数，便于识别空部门。",
+        "查询区：用户名、昵称、手机号、状态、注册类型、创建时间；默认折叠次要条件，避免首屏被表单占满。",
+        "工具栏：新增 / 删除 / 导入 / 导出 + 已选计数 + 刷新 + 列设置（显示隐藏、拖拽排序、固定列，沿用 <code>table-setting</code> 组件能力）。",
+        "表格：状态列为开关（直接改状态，需二次确认提示受影响会话）；<code>admin</code> 行不提供删除与停用。",
+        "分页默认 10 条，可选 10/20/50/100，保留总条数。"
+      ]
+    },
+    {
+      "h": "字段与规则",
+      "items": [
+        "用户名：唯一，30 字符内，保存前调用 <code>checkUserName</code> 实时校验。",
+        "手机号 / 邮箱：唯一性分别通过 <code>checkPhoneNumber</code>、<code>checkEmail</code> 校验。",
+        "状态：正常 / 停用（字典 <code>sys_status</code>）；停用用户不可登录，在线会话需一并处理。",
+        "注册类型：管理员注册 / 用户自助注册 / 批量导入注册（字典 <code>sys_user_register_type</code>），只读展示。",
+        "所属部门支持多部门（<code>SysUserDept</code> 关联），列表中多枚标签展示。"
+      ]
+    },
+    {
+      "h": "接口映射（示意）",
+      "api": [
+        ["POST", "/system/user/page", "分页查询，body 含 pageNum / pageSize / username / nickname / status / deptIdList / createTimeList"],
+        ["PUT", "/system/user/status/{id}/{currentStatus}", "切换启用停用"],
+        ["DELETE", "/system/user", "批量删除，body 为 id 数组"],
+        ["POST", "/system/user/resetPassword", "重置密码（管理员输入新密码或使用默认密码）"],
+        ["POST", "/system/user/import", "Excel 导入（multipart）"],
+        ["POST", "/system/user/export", "按当前查询条件导出"],
+        ["GET", "/system/dept/option", "左侧部门树"]
+      ]
+    },
+    {
+      "h": "待确认",
+      "items": [
+        "按钮权限串需按架构师规范补齐 create / delete / resetPwd / import / export（当前种子数据只有 modify）。",
+        "停用用户时是否自动强退在线会话：建议自动强退，并在提示中说明。",
+        "部门树人数是否需要后端一次性返回统计值（当前无该字段，可由用户分页接口按部门统计）。"
+      ]
+    }
+  ]
+}
+</script>
+<script src="assets/proto.js"></script>
+</body>
+</html>

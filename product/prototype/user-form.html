@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新增用户 · Lihua Admin 新一代后台管理系统</title>
+    <link rel="stylesheet" href="assets/proto.css">
+    <style>
+        .form-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+        .avatar-row { display: flex; align-items: center; gap: 14px; }
+        .avatar-row .avatar.big { width: 64px; height: 64px; font-size: 22px; border-radius: 12px; }
+        .pwd-strength { display: flex; align-items: center; gap: 6px; }
+        .pwd-strength i { height: 4px; width: 34px; border-radius: 2px; background: var(--border-strong); }
+        .pwd-strength i.on { background: var(--warning); }
+        .aside-note { font-size: 12px; line-height: 1.9; color: var(--text-secondary); }
+        .aside-note ul { margin: 0; padding-left: 16px; }
+        .aside-note li { margin-bottom: 4px; }
+        @media (max-width: 1180px) { .form-layout { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="app">
+    <aside class="sider">
+        <div class="logo">
+            <span class="logo-mark">LH</span>
+            <div class="logo-text"><strong>Lihua Admin</strong><span>新一代后台管理系统</span></div>
+        </div>
+        <nav class="nav">
+            <a class="nav-item" href="dashboard.html"><i data-icon="dashboard"></i><span>工作台</span></a>
+            <div class="nav-group">系统管理</div>
+            <a class="nav-item active" href="user-list.html"><i data-icon="user"></i><span>用户管理</span></a>
+            <a class="nav-item" href="role-permission.html"><i data-icon="users"></i><span>角色管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="menu"></i><span>菜单管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dept"></i><span>部门管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="post"></i><span>岗位管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="dict"></i><span>字典管理</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clip"></i><span>附件管理</span></a>
+            <a class="nav-item" href="notice.html"><i data-icon="bell"></i><span>通知公告</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="sparkle"></i><span>App 版本管理</span></a>
+            <div class="nav-group">日志管理</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>登录日志</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="file"></i><span>操作日志</span></a>
+            <div class="nav-group">系统监控</div>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="clock"></i><span>定时任务</span><span class="ext">↗</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="users"></i><span>在线用户</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="database"></i><span>缓存监控</span></a>
+            <a class="nav-item" href="#" data-demo-only><i data-icon="server"></i><span>服务监控</span></a>
+        </nav>
+        <div class="sider-foot"><span class="dot-live"></span><span class="txt">已连接 · v1.0.0</span></div>
+    </aside>
+
+    <div class="main">
+        <header class="header">
+            <div class="header-left">
+                <button class="icon-btn" data-collapse title="收起/展开菜单"><i data-icon="panel"></i></button>
+                <div class="menu-search">
+                    <i data-icon="search"></i>
+                    <input type="text" placeholder="搜索菜单 / 功能">
+                    <kbd>⌘ K</kbd>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn" data-theme-toggle title="切换到暗色"><i data-icon="moon"></i></button>
+                <button class="icon-btn" title="通知公告"><i data-icon="bell"></i><span class="bell-badge">3</span></button>
+                <button class="icon-btn" title="全屏"><i data-icon="fullscreen"></i></button>
+                <div class="user-chip">
+                    <span class="avatar">李</span>
+                    <div>
+                        <div class="name">李华</div>
+                        <div class="dept">研发部 · 技术负责人</div>
+                    </div>
+                    <i data-icon="down"></i>
+                </div>
+            </div>
+        </header>
+
+        <div class="view-tabs">
+            <a class="tab pinned" href="dashboard.html">工作台</a>
+            <a class="tab" href="user-list.html">用户管理<span class="x">×</span></a>
+            <a class="tab active" href="user-form.html">新增用户<span class="x">×</span></a>
+            <a class="tab" href="notice.html">通知公告<span class="x">×</span></a>
+        </div>
+
+        <main class="content">
+            <div class="breadcrumb">系统管理 / <a href="user-list.html">用户管理</a> / <b>新增用户</b></div>
+            <div class="page-head">
+                <div>
+                    <h1>新增用户</h1>
+                    <div class="sub">带 <span style="color:var(--error)">*</span> 为必填项；用户名、手机号、邮箱在保存前会做唯一性校验。</div>
+                </div>
+                <div class="actions">
+                    <a class="btn" href="user-list.html">取消</a>
+                    <button class="btn btn-primary" data-demo-only><i data-icon="check"></i>保存</button>
+                </div>
+            </div>
+
+            <div class="form-layout">
+                <div>
+                    <!-- 账号信息 -->
+                    <div class="card">
+                        <div class="card-hd">
+                            <span>账号信息</span>
+                            <span class="small muted">用于登录与身份识别</span>
+                        </div>
+                        <div class="card-bd">
+                            <div class="form-grid">
+                                <div class="form-item">
+                                    <label>用户名 <span class="req">*</span></label>
+                                    <div class="input focus"><input type="text" placeholder="用于登录，建议姓名拼音" value="zhangwei"></div>
+                                    <span class="help">5-30 字符，支持字母、数字、下划线；保存后不可修改</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>昵称 <span class="req">*</span></label>
+                                    <div class="input"><input type="text" placeholder="用于界面展示" value="张伟"></div>
+                                    <span class="help">20 字符内</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>初始密码 <span class="req">*</span></label>
+                                    <div class="input"><input type="password" placeholder="请输入初始密码" value="Lh@20261227"><i data-icon="eye"></i></div>
+                                    <span class="pwd-strength"><i class="on"></i><i class="on"></i><i class="on"></i><span class="help">强度：高 · 首次登录建议强制修改</span></span>
+                                </div>
+                                <div class="form-item">
+                                    <label>确认密码 <span class="req">*</span></label>
+                                    <div class="input"><input type="password" placeholder="请再次输入密码" value="Lh@20261227"></div>
+                                    <span class="help">与初始密码一致</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>性别</label>
+                                    <div class="row" style="height:34px;gap:18px">
+                                        <span class="radio on" data-group="gender"><i></i>男</span>
+                                        <span class="radio" data-group="gender"><i></i>女</span>
+                                        <span class="radio" data-group="gender"><i></i>不愿透露</span>
+                                    </div>
+                                </div>
+                                <div class="form-item">
+                                    <label>状态</label>
+                                    <div class="row" style="height:34px">
+                                        <button class="switch on"></button>
+                                        <span class="small muted">正常（停用后该账号无法登录）</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 联系方式与头像 -->
+                    <div class="card">
+                        <div class="card-hd">
+                            <span>联系方式</span>
+                            <span class="small muted">用于找回与通知触达</span>
+                        </div>
+                        <div class="card-bd">
+                            <div class="form-grid">
+                                <div class="form-item">
+                                    <label>手机号码</label>
+                                    <div class="input"><input type="text" placeholder="请输入手机号" value="13800138000"></div>
+                                    <span class="help">用于唯一性校验与安全验证</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>邮箱</label>
+                                    <div class="input"><input type="text" placeholder="请输入邮箱" value="zhangwei@lihua.dev"></div>
+                                </div>
+                                <div class="form-item full">
+                                    <label>头像</label>
+                                    <div class="avatar-row">
+                                        <span class="avatar big">张</span>
+                                        <div>
+                                            <button class="btn btn-sm" data-demo-only><i data-icon="upload"></i>上传头像</button>
+                                            <button class="btn btn-sm" data-demo-only>恢复默认</button>
+                                            <div class="help" style="margin-top:6px">支持 JPG / PNG，上传后可裁剪；留空则使用昵称首字</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 组织与角色 -->
+                    <div class="card">
+                        <div class="card-hd">
+                            <span>组织与角色</span>
+                            <span class="small muted">决定可见菜单与数据范围</span>
+                        </div>
+                        <div class="card-bd">
+                            <div class="form-grid">
+                                <div class="form-item">
+                                    <label>所属部门 <span class="req">*</span></label>
+                                    <div class="select-tags">
+                                        <span class="tag blue">研发部</span>
+                                        <span class="tag blue">前端组</span>
+                                        <span class="btn-text" style="margin-left:auto">选择</span>
+                                    </div>
+                                    <span class="help">支持多部门；默认部门用于公告与数据归属</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>默认部门</label>
+                                    <div class="input">前端组 <i data-icon="down"></i></div>
+                                </div>
+                                <div class="form-item">
+                                    <label>岗位</label>
+                                    <div class="select-tags">
+                                        <span class="tag">前端工程师</span>
+                                        <span class="btn-text" style="margin-left:auto">选择</span>
+                                    </div>
+                                    <span class="help">岗位按部门维护，随部门联动</span>
+                                </div>
+                                <div class="form-item">
+                                    <label>角色 <span class="req">*</span></label>
+                                    <div class="select-tags">
+                                        <span class="tag purple">业务管理员</span>
+                                        <span class="tag purple">普通员工</span>
+                                        <span class="btn-text" style="margin-left:auto">选择</span>
+                                    </div>
+                                    <span class="help">角色决定菜单与按钮权限；保存后该用户重新登录生效</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 备注 -->
+                    <div class="card">
+                        <div class="card-hd"><span>备注</span></div>
+                        <div class="card-bd">
+                            <div class="input textarea">
+                                入职时间 2026-12-28，负责管理端前端开发。
+                                <span class="count">28 / 480</span>
+                            </div>
+                        </div>
+                        <div class="form-foot">
+                            <a class="btn" href="user-list.html">取消</a>
+                            <button class="btn" data-demo-only>保存并继续新增</button>
+                            <button class="btn btn-primary" data-demo-only><i data-icon="save"></i>保存并返回列表</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右侧说明 -->
+                <div>
+                    <div class="card">
+                        <div class="card-hd"><span>填写说明</span></div>
+                        <div class="card-bd aside-note">
+                            <ul>
+                                <li>用户名仅创建时可填，后续不可修改（历史日志以用户名归档）。</li>
+                                <li>密码需满足系统设置中的默认密码策略；首次登录可按配置强制修改。</li>
+                                <li>部门与岗位决定该用户的默认上下文，影响公告定向与数据展示。</li>
+                                <li>角色决定菜单与按钮权限，未分配角色则登录后看不到任何业务菜单。</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-hd"><span>保存后的影响</span></div>
+                        <div class="card-bd aside-note">
+                            <ul>
+                                <li>新账号立即可登录，注册类型记为「管理员注册」。</li>
+                                <li>若该用户已在线，角色变更需其重新登录或触发「数据更新」后才生效。</li>
+                                <li>批量导入采用同一套校验规则，失败行会导出错误说明。</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-hd"><span>本次重构点</span></div>
+                        <div class="card-bd aside-note">
+                            <ul>
+                                <li>原实现为用户列表内的 Modal 表单，字段增至十余项后需滚动，容易漏填。</li>
+                                <li>改为独立路由页：支持刷新保持、分区浏览、便于后续插入附件等字段。</li>
+                                <li>编辑态与新增态复用同一页面，仅密码区与用户名字段不同。</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script type="application/json" id="anno-data">
+{
+  "title": "用户新增/编辑 · /system/user/edit",
+  "tags": ["P0", "重构", "T3 表单页"],
+  "sections": [
+    {
+      "h": "页面目标",
+      "items": [
+        "承载原弹窗中放不下的字段与三段式信息（账号 / 联系方式 / 组织角色），并让「保存后发生什么」对操作者透明。",
+        "新增与编辑共用页面：编辑态用户名只读、密码区替换为「重置密码」入口。",
+        "刷新页面不丢已填内容（表单状态与路由 query 绑定，编辑态以 id 回填）。"
+      ]
+    },
+    {
+      "h": "字段与校验",
+      "items": [
+        "用户名：必填、唯一、30 字符内；失焦调用 <code>checkUserName</code> 校验。",
+        "密码 / 确认密码：新增必填，需满足默认密码策略；后端不存明文，保存后仅可重置。",
+        "昵称：必填 20 字符内；性别取字典 <code>user_gender</code>（女 / 男 / 不愿透露）。",
+        "手机号/邮箱：唯一校验分别调用 <code>checkPhoneNumber</code>、<code>checkEmail</code>。",
+        "所属部门：必填，可多选（对应 <code>SysUserDept</code>）；需指定其一为默认部门。",
+        "岗位：按部门联动（<code>POST /system/post/option</code>），可多选。",
+        "角色：下拉来自 <code>GET /system/role/option</code>（仅启用角色）。",
+        "备注：480 字符，展示计数。"
+      ]
+    },
+    {
+      "h": "交互规则",
+      "items": [
+        "保存前做完整校验，错误定位到首个不合法字段并聚焦。",
+        "未保存离开（点取消 / 关闭页签 / 刷新）需二次确认。",
+        "保存成功后返回列表并保留原查询条件与页码，同时 toast 提示。",
+        "编辑态若该用户在线，保存角色变更时提示「该用户需重新登录生效」。",
+        "头像上传走附件能力，上传后可裁剪（沿用 <code>image-cropper</code>）。"
+      ]
+    },
+    {
+      "h": "接口映射（示意）",
+      "api": [
+        ["POST", "/system/user", "新增或更新（有 id 为更新）"],
+        ["GET", "/system/user/{id}", "编辑态回填"],
+        ["GET", "/system/user/checkUserName/{username}", "用户名唯一校验"],
+        ["GET", "/system/dept/option", "部门树选择"],
+        ["POST", "/system/post/option", "按部门取岗位"],
+        ["GET", "/system/role/option", "角色下拉"],
+        ["POST", "/system/attachment/storage/upload", "头像上传"],
+        ["POST", "/system/user/resetPassword", "编辑态重置密码"]
+      ]
+    },
+    {
+      "h": "待确认",
+      "items": [
+        "默认密码策略（长度/复杂度/是否强制首登修改）取系统设置 <code>defaultPassword</code> 与定期修改设置，需明确读取方式。",
+        "「保存并继续新增」是否保留组织与角色选择（建议保留，减少连续建号成本）。"
+      ]
+    }
+  ]
+}
+</script>
+<script src="assets/proto.js"></script>
+</body>
+</html>
