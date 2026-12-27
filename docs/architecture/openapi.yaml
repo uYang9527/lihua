@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
   title: LiHua Next Admin API
-  version: 1.0.1
+  version: 1.0.2
   description: |
-    新一代后台管理系统管理端接口契约（**v1.0.1 联调校准版**，2026-12-28；兼容 v1.0.0 冻结语义）。
+    新一代后台管理系统管理端接口契约（**v1.0.2 联调校准版**，2026-12-28；兼容 v1.0.0 冻结语义）。
 
     - 统一前缀 `/api/v1`，JSON 字段 camelCase，主键为字符串雪花 ID，时间为 ISO-8601 带时区。
     - 响应统一 `{code,msg,data,traceId}`；HTTP 状态码与 `code` 同源，业务语义码使用 1xxx 段。
     - 每个 operation 的 `x-permission` 为权限标识；`anonymous` 表示免登录，`authenticated` 表示仅需登录。
     - **写操作一律按 perms 鉴权**（`hasAuthority`），前端按钮权限与后端注解使用同一标识。
-    - v1.0.1 仅做兼容性澄清与增补（profile 返回主题、角色精简结构、验证码字段说明、分页边界），未删除/改名任何端点。
+    - WebSocket 与 REST 共用 context-path：`ws://{host}:8085/api/v1/ws?token=<jwt>`（见 `x-websocket`）。
+    - v1.0.2 仅做兼容性澄清：WS 路径对齐、`region` 可空、附件存储能力说明、P1 实现状态更新，未删除/改名任何 REST 端点。
     - 契约变更流程见 docs/architecture/03-api-contract.md 第 11 节。
   contact:
     name: 架构组
@@ -18,6 +19,11 @@ servers:
     description: 本地开发
   - url: /api/v1
     description: 同源部署（nginx 反代）
+x-websocket:
+  url: ws://{host}:8085/api/v1/ws
+  query: token
+  subprotocol: lh.v1
+  proxy: '开发 Vite 需开启 ws: true 且不 rewrite；生产 nginx 需 proxy_http_version 1.1 并透传 Upgrade/Connection'
 tags:
   - name: Auth
     description: 登录、注册、验证码、会话
@@ -2322,6 +2328,7 @@ components:
           items: {$ref: '#/components/schemas/ViewTab'}
         theme:
           $ref: '#/components/schemas/Theme'
+          description: 当前用户主题；未设置返回默认主题对象（v1.0.2 后端实现已对齐）
         permissionVersion: {type: integer, format: int64}
         permissionUpdate: {type: boolean, description: 权限数据已变更，前端显示「数据更新」红点}
     User:
@@ -2711,7 +2718,7 @@ components:
         contentType: {type: string}
         size: {type: integer, format: int64}
         md5: {type: string}
-        storageType: {type: string, enum: [local, s3]}
+        storageType: {type: string, enum: [local, s3], description: v1.0.2 仅 local 可用；s3（S3 兼容对象存储）计划 P3 启用}
         businessCode: {type: string}
         businessName: {type: string}
         public: {type: boolean}
@@ -2738,7 +2745,7 @@ components:
         size: {type: integer, format: int64}
         md5: {type: string}
         url: {type: string}
-        storageType: {type: string, enum: [local, s3]}
+        storageType: {type: string, enum: [local, s3], description: v1.0.2 仅 local 可用；s3（S3 兼容对象存储）计划 P3 启用}
         fastUpload: {type: boolean, description: 是否秒传命中}
     FastUploadRequest:
       type: object
@@ -2800,7 +2807,7 @@ components:
         requestMethod: {type: string}
         url: {type: string}
         ip: {type: string}
-        region: {type: string}
+        region: {type: [string, 'null'], description: 未接入 IP 归属地库时为 null，前端显示 "-"}
         username: {type: string}
         createName: {type: string}
         createTime: {type: string, format: date-time}
@@ -2816,7 +2823,7 @@ components:
         id: {type: string}
         username: {type: string}
         ip: {type: string}
-        region: {type: string}
+        region: {type: [string, 'null'], description: 未接入 IP 归属地库时为 null，前端显示 "-"}
         browser: {type: string}
         os: {type: string}
         clientType: {type: string}
@@ -2842,8 +2849,8 @@ components:
       type: object
       required: [value, label]
       properties:
-        value: {type: string}
-        label: {type: string}
+        value: {type: string, description: 日志类型编码（typeCode）}
+        label: {type: string, description: 展示名称}
     SettingSave:
       type: object
       additionalProperties: true
@@ -2867,7 +2874,7 @@ components:
         nickname: {type: string}
         deptName: {type: string}
         ip: {type: string}
-        region: {type: string}
+        region: {type: [string, 'null'], description: 未接入 IP 归属地库时为 null，前端显示 "-"}
         browser: {type: string}
         os: {type: string}
         loginTime: {type: string, format: date-time}
@@ -3330,7 +3337,7 @@ components:
       properties:
         cacheKey: {type: string}
         ip: {type: string}
-        region: {type: string}
+        region: {type: [string, 'null'], description: 未接入 IP 归属地库时为 null，前端显示 "-"}
         browser: {type: string}
         os: {type: string}
         clientType: {type: string}
@@ -3362,7 +3369,7 @@ components:
         username: {type: string}
         nickname: {type: string}
         ip: {type: string}
-        region: {type: string}
+        region: {type: [string, 'null'], description: 未接入 IP 归属地库时为 null，前端显示 "-"}
         loginTime: {type: string, format: date-time}
         status: {type: integer, description: 0 成功 / 1 失败}
     NoticeBrief:

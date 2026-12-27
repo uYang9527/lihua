@@ -143,9 +143,9 @@ lihua-next/
 
 ```text
 lihua-web/
-├── .env.development                    # VITE_APP_BASE_API=/api/v1, VITE_APP_WS=/ws
+├── .env.development                    # VITE_APP_BASE_API=/api/v1, VITE_APP_WS=/api/v1/ws
 ├── .env.production
-├── vite.config.ts                      # 端口 90，/api 与 /ws 代理到 8085
+├── vite.config.ts                      # 端口 90，/api 代理到 8085（ws: true，保留 Upgrade 头）
 ├── package.json                        # scripts: dev / build / gen:api
 ├── openapi.yaml -> ../lihua-next/docs/architecture/openapi.yaml   # 构建期读取（或拷贝一份）
 └── src/

@@ -1,7 +1,7 @@
 # 03 接口契约
 
-> 契约版本：**v1.0.1（2026-12-28 联调校准，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.1`）
-> 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1，联调差异裁决见 1.2。
+> 契约版本：**v1.0.2（2026-12-28 联调校准，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.2`）
+> 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1，联调差异裁决见 1.2、1.4。
 > 冻结后新增走「只增不改」，破坏性变更走第 11 节流程；移动端 `/app/**`、数据级（部门）权限、旧库迁移仍为扩展点，不纳入 v1.x。
 
 ## 1. 传输与通用约定
@@ -68,7 +68,7 @@
 
 | # | 差异 | 裁决 | 对前后端的影响 |
 | --- | --- | --- | --- |
-| 1 | `/dashboard/summary`、公告、附件、日志、监控、导入导出未实现（P1） | **契约保持**，不降级、不删除；在 1.3 标注实现状态 | 前端按契约开发并用 mock 联调；后端 P1 补齐，不改契约 |
+| 1 | `/dashboard/summary`、公告、附件、日志、监控、导入导出未实现（P1） | **契约保持**，不降级、不删除；在 1.3 标注实现状态 | 前端按契约开发并用 mock 联调；后端已在 P1 补齐，契约不变 |
 | 2 | `profile` 未返回 `theme`，主题存 `sys_setting` 的 `user_theme:{userId}` | **增补**：`AuthProfile.theme` 返回主题对象；后端从该配置键读取，未设置返回默认主题；`PUT /profile/theme` 不变 | 前端登录后直接用 `profile.theme` 初始化，少一次请求；后端补字段（可空兼容） |
 | 3 | `profile.roles[].menuIds` 恒为空 | **不填值**：会话角色改用精简结构 `ProfileRole`（`id/name/code/status`，无 `menuIds`）；`menuIds` 只在角色详情接口返回 | 前端类型收窄，禁止依赖会话角色的 `menuIds`；需要菜单权限用 `permissions` |
 | 4 | CORS 默认只放行 90 | **改为可配置白名单**：`app.cors.allowed-origins`，默认包含 90 与 9090；生产走环境变量 | 后端改配置项；前端多端口开发无需改代码 |
@@ -78,9 +78,20 @@
 | 8 | 一次性令牌实际为 GET，POST 返回 405 | **统一为 GET** `/auth/once-token`；其他方法 405 | 前端确认用 GET；后端保持 |
 | 9 | 验证码实际仅实现 `SLIDER` | **契约收敛**：`type` 枚举固定 `SLIDER`，`/auth/captcha/options` 只返回 SLIDER；新增类型需升小版本并同步前端组件 | 前端只渲染滑块；不要按类型做分支预留 |
 
-### 1.3 实现状态（v1.0.1 时点）
+### 1.3 实现状态（v1.0.2 时点）
 
-以下端点契约已冻结但后端尚未实现，标记为 **P1-pending**，前端可先用 mock：`/dashboard/summary`、`/system/notices/**`、`/system/inbox/**`、`/system/attachments/**`、`/system/logs/**`、`/monitor/**`、用户/部门/岗位的导入导出。其余 MVP 端点已实现。P1 完成后只更新本节状态，不改契约。
+**P1 已全部交付**：`/dashboard/summary`、`/system/notices/**`、`/system/inbox/**`、`/system/attachments/**`、`/system/logs/**`、`/monitor/**`、用户/部门/岗位导入导出均已实现，无 pending 端点。后续如出现延期，只更新本节状态，不改契约。
+
+### 1.4 联调差异裁决（v1.0.2）
+
+| # | 差异 | 裁决 | 对前后端的影响 |
+| --- | --- | --- | --- |
+| 1 | WebSocket 实际为 `/api/v1/ws?token=`（受 context-path 影响） | **契约对齐实现**：WS 与 REST 共用 `/api/v1`，地址改为 `ws://{host}:8085/api/v1/ws?token=`；前端代理必须开启 `ws: true` 且不 rewrite，生产 nginx 必须透传 `Upgrade`/`Connection` | 前端改 WS 地址与代理配置；nginx 增加 Upgrade 头；REST 无变化 |
+| 2 | `profile.theme` 为新增字段 | **确认已定义**：v1.0.1 已在 `AuthProfile` 定义 `theme`，v1.0.2 确认后端实现一致（未设置返回默认主题对象） | 前端可直接读取；无需改动 |
+| 3 | `/system/logs/types` 返回 `[{value,label}]` | **确认契约一致**：`LogTypeOption` 为 `{value:typeCode,label}` | 前端按数组渲染；无改动 |
+| 4 | 附件仅本地存储 `storageType=local` | **能力声明**：枚举保留 `local`/`s3`，v1.0.2 仅 `local` 可用；S3/OSS 计划 P3 启用，前端不得假设当前一定有 `s3` | 前端展示按返回值；后端 P3 补实现，契约不破坏 |
+| 5 | 登录日志 `region` 为 null（无 IP 归属地库） | **允许为空**：`region` 改为 `string \| null`（登录/操作日志、在线用户、我的设备、工作台最近登录同此约定），前端显示 `-` | 前端类型加 null 判断；后端保持 null |
+| 6 | 导入结果 `{successCount,failCount,errors[]}` | **确认契约一致**：`ImportResult` 结构与字段名不变，`errors[]` 元素为 `{row,message}` | 前端直接消费；无改动 |
 
 ## 2. 鉴权与会话
 
@@ -98,7 +109,7 @@
 ```
 
 - `captchaId` / `captchaVerification` 仅在系统设置开启验证码时必填。
-- v1.0.1 仅实现 `SLIDER`；`backgroundImage`、`templateImage` 为完整 data URI，可直接作为 `img src`；`data` 为滑块校验原始结构。
+- 当前仅实现 `SLIDER`；`backgroundImage`、`templateImage` 为完整 data URI，可直接作为 `img src`；`data` 为滑块校验原始结构。
 - 成功返回：
 
 ```json
@@ -421,6 +432,8 @@
 | GET | `/system/settings/default-password` | `system:user:create` | 默认密码（新增用户提示用） | `GET system/setting/defaultPassword` |
 | GET | `/open/settings` | 免登录 | 公开开关：验证码/注册/灰度 | `GET system/setting/base/**` |
 
+> `region` 字段依赖 IP 归属地库；v1.0.2 未接入，登录/操作日志、在线用户、我的设备、工作台最近登录的 `region` 均可能为 `null`，前端显示 `-`。
+
 ### 6.10 监控
 
 | 方法 | 路径 | 权限 | 说明 | 旧端点 |
@@ -455,8 +468,9 @@
 
 ## 7. WebSocket 协议
 
-- 连接：`ws://{host}:8085/ws?token=<jwt>`（浏览器无法自定义头，token 走查询参数；服务端校验 jti 会话）。
+- 连接：`ws://{host}:8085/api/v1/ws?token=<jwt>`（与 REST 共用 context-path；浏览器无法自定义头，token 走查询参数；服务端校验 jti 会话）。
 - 子协议：`lh.v1`；消息体统一 UTF-8 JSON。
+- 代理要求：开发 Vite 将 `/api` 代理到 `http://localhost:8085` 并开启 `ws: true`（不 rewrite）；生产 nginx 需 `proxy_http_version 1.1`、`proxy_set_header Upgrade $http_upgrade`、`proxy_set_header Connection "upgrade"`，读超时建议 ≥ 60s。
 
 **服务端 → 客户端**
 
@@ -485,6 +499,7 @@
 ## 8. 文件与导出约定
 
 - 上传：普通上传单文件 ≤ 100MB；分片固定 5MB（配置范围 1–20MB），分片文件单文件 ≤ 2GB、分片数 ≤ 400；`multipart/form-data`，字段名 `file`；扩展名白名单由配置控制。
+- 存储能力：v1.0.2 仅本地存储（`storageType=local`）；`s3`（S3 兼容对象存储）计划 P3 启用，字段与枚举保留，前端按返回值展示，不得假设当前一定存在 `s3`。
 - 上传响应：`{id, originalName, size, md5, url, storageType, fastUpload}`；`url` 为可直接访问的签名短链。
 - 下载：`/open/attachments/download?key=` 返回 `302` 到对象存储预签名地址，或本地文件流；签名有效期默认 3600 秒、最小 60 秒、最大 30 天；`path=` 公开链接长期有效但校验 `is_public`。
 - 在线预览（P1）：`GET /system/attachments/{id}/preview` 返回 `{url, contentType, expireSeconds}`，`url` 为 `Content-Disposition: inline` 的短链，默认 600 秒。
@@ -501,7 +516,7 @@
 
 ## 10. OpenAPI 与前端类型
 
-- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.1`，共 114 个路径 / 138 个 operation / 56 个权限标识；v1.0.1 未新增或删除路径，仅补充字段与说明。
+- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.2`，共 114 个路径 / 138 个 operation / 56 个权限标识；v1.0.2 未新增或删除 REST 路径，仅补充字段可空与说明，并新增 `x-websocket` 扩展。
 - 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`，仅登录写 `authenticated`），便于生成权限矩阵与做越权检查。
 - 前端生成命令（在 `lihua-web`）：
 
@@ -527,3 +542,4 @@ npm run gen:api
 | 0.9.0-draft | 2026-12-27 | 首版草案：路径 REST 化、细粒度权限、错误码体系、内置任务契约 | 前后端均未开工，无迁移成本 |
 | 1.0.0 | 2026-12-27 | **冻结版**：按原型 v1.0 收口 C1–C6；新增工作台聚合、锁屏解锁、我的登录设备、附件在线预览；公告支持定时发布（`status=3` + `scheduledPublishTime`）；移除任务管理端点与 `sys_job`（定时任务仍为 snail-job 外链）；新增错误码 1022 | 前后端按此实现；job 端点不实现；`/auth/reload` 改为返回 `AuthProfile` |
 | 1.0.1 | 2026-12-28 | **联调校准**：`AuthProfile` 增补 `theme`、会话角色改用 `ProfileRole`（去掉空 `menuIds`）；明确分页上限错误、验证码 data URI/SLIDER、once-token 仅 GET、CORS 白名单可配置、字典直改库不失效；标注 P1 未实现端点 | 均为兼容性增补；前端类型需重新生成；后端补 `theme` 字段与 CORS 配置项，其余按文档执行 |
+| 1.0.2 | 2026-12-28 | **P1 交付校准**：WS 地址对齐 `/api/v1/ws` 并补代理要求；确认 `profile.theme`、日志类型、导入结果结构；`region` 允许 null；附件说明仅 local（s3 留 P3）；P1 实现状态改为已完成 | 前端改 WS 地址与代理配置、`region` 加空值判断；后端无接口改动；REST 契约不变 |

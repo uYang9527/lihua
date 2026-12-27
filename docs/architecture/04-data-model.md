@@ -1,7 +1,7 @@
 # 04 数据模型与建库方案
 
 > 权威 DDL：[schema.sql](./schema.sql)（MySQL 8.0+，单库 `lihua_next`）
-> 文档状态：v1.0.1（2026-12-28 联调校准，无表结构变更）
+> 文档状态：v1.0.2（2026-12-28 联调校准，无表结构变更）
 > 本文说明设计规范、表职责、索引与演进策略；字段级定义以 DDL 为准。
 
 ## 1. 设计规范
@@ -120,6 +120,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 ### 4.6 附件
 
 - `sys_attachment` 只存元数据，物理路径由 `storage_type`（`local`/`s3`）+ `storage_path` 决定；同一 `md5` 允许多行（秒传复制行、重复上传各持文件）。
+- v1.0.2 仅实现 `local`；`s3`（S3 兼容对象存储）在 P3 启用，`storage_type` 枚举与字段保留，历史数据无需迁移。
 - `size bigint`、`md5 char(32)`；`is_public` 决定下载走 `path=` 还是 `key=`；`upload_id` 保留分片会话标识，便于清理临时片。
 - 逻辑删除后保留行，物理删除提供独立端点（`force`），并清理存储对象；清理失败记 `error_msg` 由任务重试。
 
@@ -127,6 +128,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 
 - 操作日志与登录日志**物理删除**（页面支持批量删除/清空），不设 `del_flag`，避免日志表膨胀与「删了还在查」的困惑；日志保留策略由平台内部定时任务按 `create_time` 清理（操作/登录日志 180 天）。
 - 必带 `trace_id`，与响应体 `traceId` 一致，支持从用户报障反查；`params`/`result` 入库前截断（默认 2000 字符）并脱敏。
+- `region` 依赖 IP 归属地库；v1.0.2 未接入，登录/操作日志的 `region` 允许为 `NULL`，前端展示 `-`。
 - 数据量大时按月 RANGE 分区：分区键必须进主键，届时主键调整为 `(id, create_time)`；本期不预先分区，保留升级路径。
 
 ### 4.8 定时能力边界

@@ -1,6 +1,6 @@
 # 01 技术选型与总体架构
 
-> 文档状态：v1.0.1（2026-12-28 联调校准，与契约 v1.0.1 同步）
+> 文档状态：v1.0.2（2026-12-28 联调校准，与契约 v1.0.2 同步）
 > 适用工程：`lihua-next`（后端） / `lihua-web`（前端，重建）
 > 参考基线：`lihua` 3.1.0（后端单体）、`lihua-web` 3.1.1（Vue3 管理端）
 
@@ -50,7 +50,7 @@
 | Excel | Fesod（Apache 孵化） | 2.1.0 | 沿用 | 参考仓已验证，替代 EasyExcel 维护风险 |
 | 验证码 | tianai-captcha | 1.5.6 | 沿用 | 滑块/点选成熟，接 Redis |
 | 富文本 | TinyMCE 8 | 8.x | 沿用 | 公告编辑已适配 |
-| 文件存储 | LOCAL + S3 兼容协议（MinIO/OSS/COS） | AWS SDK v2 / minio-java | **替换** | 去掉阿里云 SDK 绑定，本地可跑 MinIO，云端只换 endpoint |
+| 文件存储 | LOCAL 先行，S3 兼容协议（MinIO/OSS/COS）P3 启用 | AWS SDK v2 / minio-java | **替换** | 去掉阿里云 SDK 绑定；v1.0.2 仅 local，s3 实现在 P3 补齐 |
 | 定时任务 | 业务调度沿用 Snail Job（菜单外链）；平台内部定时用 Spring TaskScheduler | Spring 6.2 | 沿用 + 收敛 | 原型结论保持外部调度中心；公告到点发布、日志清理等内部轻量任务不引入任务管理表 |
 | 实时推送 | WebSocket + Redis pub/sub | Spring WebSocket | 沿用并合并模块 | 多实例广播，连接层与消息边界合并为一个模块 |
 | 前端框架 | Vue 3.5 + TypeScript 6 + Vite 8 | 同参考仓 | 沿用 | 团队熟悉，Antdv Next 组件覆盖管理端 |
@@ -157,7 +157,7 @@
 - **决策**：定义 `StorageProvider` 接口，内置 `local` 与 `s3`（MinIO/阿里云 OSS/腾讯 COS 均走 S3 协议）两种实现；下载统一走 HMAC 签名短链 `/open/attachments/download?key=...`，公开资源用 `path=` 校验行级 `is_public`。
 - **理由**：去掉阿里云 SDK 绑定，开发/测试可用 MinIO 一键起；签名链接与存储实现解耦。
 - **替代方案**：沿用阿里云 OSS SDK（生产可用但本地无法完整联调）；直接暴露对象存储 URL（泄露 bucket、无法审计）。
-- **影响**：`sys_attachment.storage_type` 记录来源；迁移存储只改配置；签名密钥必须环境变量注入，缺失启动失败。
+- **影响**：`sys_attachment.storage_type` 记录来源；迁移存储只改配置；签名密钥必须环境变量注入，缺失启动失败。v1.0.2 仅实现 `local`，`s3` 在 P3 启用，接口字段与枚举不变。
 
 ### ADR-013 演进边界（何时才考虑拆分）
 
@@ -221,14 +221,14 @@ flowchart LR
   S --> M[("mysql:3306")]
   S --> R[("redis:6379")]
   S --> O[("minio:9000")]
-  S -. "WS /ws" .- U
+  S -. "WS /api/v1/ws" .- U
 ```
 
 - 配置分环境：`application.yml`（公共）+ `application-dev.yml` / `application-prod.yml`；敏感项（JWT 密钥、附件签名密钥、数据库口令、对象存储凭证）一律环境变量注入，缺失即启动失败（fail-fast）。
 - CORS：`app.cors.allowed-origins` 为逗号分隔白名单，开发默认 `http://localhost:90,http://localhost:9090`，生产必须显式配置，禁止 `*` 与携带凭证。
 - 健康检查：`GET /actuator/health`（仅 health，其他端点关闭）；compose `healthcheck` 探主端口；优雅停机 `server.shutdown=graceful`。
 - 多实例要求：会话在 Redis（无状态）；WS 广播走 Redis pub/sub；内部定时任务用条件更新/分布式锁保证幂等。三者满足即可横向扩容。
-- 前端：`npm run build` 产物由 nginx 托管，`/api` 与 `/ws` 反代到后端；生产开启 gzip 与长期缓存（`index.html` 不缓存）。
+- 前端：`npm run build` 产物由 nginx 托管，`/api`（含 WebSocket `/api/v1/ws`）反代到后端；WebSocket 需透传 `Upgrade`/`Connection` 头；生产开启 gzip 与长期缓存（`index.html` 不缓存）。
 
 ## 6. 关键流程
 
