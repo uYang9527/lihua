@@ -1,8 +1,8 @@
 # 03 接口契约
 
-> 契约版本：**v1.0.0（2026-12-27 冻结）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.0`）
-> 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1。
-> 冻结后新增走「只增不改」，破坏性变更走第 11 节流程；移动端 `/app/**`、数据级（部门）权限、旧库迁移仍为扩展点，不纳入 v1.0.0。
+> 契约版本：**v1.0.1（2026-12-28 联调校准，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.1`）
+> 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1，联调差异裁决见 1.2。
+> 冻结后新增走「只增不改」，破坏性变更走第 11 节流程；移动端 `/app/**`、数据级（部门）权限、旧库迁移仍为扩展点，不纳入 v1.x。
 
 ## 1. 传输与通用约定
 
@@ -20,6 +20,7 @@
 | 编码 | UTF-8；响应头 `Content-Type` 带 charset；下载文件名用 RFC 5987 `filename*=UTF-8''...` |
 | 幂等 | 写端点支持可选 `Idempotency-Key`（同 key 10 分钟内重复请求返回首次结果）；后端另有 5 秒防重提交兜底 |
 | 请求头 | `Authorization: Bearer <token>`、`X-Client-Type: web`（缺省 `web`）、`X-Trace-Id`（可选，服务端生成并回写响应头） |
+| 跨域 | 白名单由 `app.cors.allowed-origins` 配置，开发默认 `http://localhost:90,http://localhost:9090`；生产通过环境变量注入，禁止 `*` 与携带凭证 |
 
 统一响应体：
 
@@ -63,6 +64,24 @@
 | C5 | perms 命名补齐 | 全量 56 个（MVP 51 + P1 App 版本 5），见 5.1；动作词表固定 kebab-case。原型文案映射：`resetPwd`→`reset-password`、`forceLogout`→`force-logout`、`assignMenu`→`assign-menu`、`assignUser`→`assign-user`。菜单按钮种子按词表生成。 |
 | C6 | 附件分片与签名有效期 | 普通上传单文件 ≤100MB；分片固定 5MB（可配 1–20MB），单文件 ≤2GB、分片数 ≤400；私密签名 URL 默认 3600 秒、最小 60 秒、最大 30 天；在线预览短链默认 600 秒；公开附件 `path=` 链接长期有效但校验行级 `isPublic`。 |
 
+## 1.2 联调差异裁决（v1.0.1）
+
+| # | 差异 | 裁决 | 对前后端的影响 |
+| --- | --- | --- | --- |
+| 1 | `/dashboard/summary`、公告、附件、日志、监控、导入导出未实现（P1） | **契约保持**，不降级、不删除；在 1.3 标注实现状态 | 前端按契约开发并用 mock 联调；后端 P1 补齐，不改契约 |
+| 2 | `profile` 未返回 `theme`，主题存 `sys_setting` 的 `user_theme:{userId}` | **增补**：`AuthProfile.theme` 返回主题对象；后端从该配置键读取，未设置返回默认主题；`PUT /profile/theme` 不变 | 前端登录后直接用 `profile.theme` 初始化，少一次请求；后端补字段（可空兼容） |
+| 3 | `profile.roles[].menuIds` 恒为空 | **不填值**：会话角色改用精简结构 `ProfileRole`（`id/name/code/status`，无 `menuIds`）；`menuIds` 只在角色详情接口返回 | 前端类型收窄，禁止依赖会话角色的 `menuIds`；需要菜单权限用 `permissions` |
+| 4 | CORS 默认只放行 90 | **改为可配置白名单**：`app.cors.allowed-origins`，默认包含 90 与 9090；生产走环境变量 | 后端改配置项；前端多端口开发无需改代码 |
+| 5 | `pageSize` 上限 100，超限返回「请求参数不合法」 | **契约明确**：`pageNum > 9999` 或 `pageSize > 100` → HTTP 400、`code=400`、`msg=请求参数不合法`，不返回字段级 `errors` | 前端分页组件上限 100；不要依赖错误消息文案 |
+| 6 | 字典为 Redis + 进程内两级缓存，直接改库不失效 | **写入文档**：直连数据库修改字典/设置属于不支持操作；必须调用「刷新缓存」（`system:dict:reload`）或重启 | 运维按文档执行；后端不新增自动监听（避免 binlog 依赖） |
+| 7 | 验证码 `backgroundImage`/`templateImage` 已是完整 data URI | **明确字段语义**：两者均为 `data:image/...;base64,...` 完整串，可直接作为 `img src`；`data` 为滑块校验原始结构 | 前端不再拼接前缀；类型生成后按 string 处理 |
+| 8 | 一次性令牌实际为 GET，POST 返回 405 | **统一为 GET** `/auth/once-token`；其他方法 405 | 前端确认用 GET；后端保持 |
+| 9 | 验证码实际仅实现 `SLIDER` | **契约收敛**：`type` 枚举固定 `SLIDER`，`/auth/captcha/options` 只返回 SLIDER；新增类型需升小版本并同步前端组件 | 前端只渲染滑块；不要按类型做分支预留 |
+
+### 1.3 实现状态（v1.0.1 时点）
+
+以下端点契约已冻结但后端尚未实现，标记为 **P1-pending**，前端可先用 mock：`/dashboard/summary`、`/system/notices/**`、`/system/inbox/**`、`/system/attachments/**`、`/system/logs/**`、`/monitor/**`、用户/部门/岗位的导入导出。其余 MVP 端点已实现。P1 完成后只更新本节状态，不改契约。
+
 ## 2. 鉴权与会话
 
 ### 2.1 登录
@@ -79,6 +98,7 @@
 ```
 
 - `captchaId` / `captchaVerification` 仅在系统设置开启验证码时必填。
+- v1.0.1 仅实现 `SLIDER`；`backgroundImage`、`templateImage` 为完整 data URI，可直接作为 `img src`；`data` 为滑块校验原始结构。
 - 成功返回：
 
 ```json
@@ -112,7 +132,7 @@
 | --- | --- |
 | `POST /auth/logout` | 删除当前 `jti` 会话并记登录日志；幂等，已失效 token 调用同样返回 200 |
 | 强退（管理员） | 由 `DELETE /monitor/logged-users` 触发；被强退端收到 WS `FORCE_LOGOUT` |
-| `GET /auth/once-token` | 返回 60 秒有效的一次性令牌，用于重置密码、删除角色等高风险操作，放在 `X-Once-Token` 头 |
+| `GET /auth/once-token` | 返回 60 秒有效的一次性令牌，用于重置密码、删除角色等高风险操作，放在 `X-Once-Token` 头；**仅支持 GET**，其他方法 405 |
 | `POST /auth/reload` | 重新装配当前会话并返回最新 `AuthProfile`（对应原型 `system/auth/reloadData`），用于权限变更后的「数据更新」；不登出、不换 token |
 | `POST /auth/unlock` | 锁屏解锁：校验当前账号密码，成功返回 200；锁屏状态由前端本地维护，服务端只做密码校验与限流 |
 | `GET /profile/sessions` | 我的登录设备（P1）：列出本人所有 `jti` 会话，标记当前设备 |
@@ -124,7 +144,7 @@
 
 ## 3. 请求约定（分页、查询、校验）
 
-- 分页请求放在 **POST body**（便于传复合筛选），字段 `pageNum`（默认 1，上限 9999）、`pageSize`（默认 10，上限 100）。
+- 分页请求放在 **POST body**（便于传复合筛选），字段 `pageNum`（默认 1，上限 9999）、`pageSize`（默认 10，上限 100）。超过上限返回 HTTP 400、`code=400`、`msg=请求参数不合法`，不返回字段级 `errors`。
 - 列表类小数据（树、选项）用 GET，不返回分页结构。
 - 排序固定：`sort asc, create_time desc`（或业务定义），**不接受前端任意排序字段**，避免 SQL 注入与索引失效。
 - 校验分组：`CreateGroup` / `UpdateGroup` / `QueryGroup`；新增不校验 id，更新必校验 id。
@@ -239,12 +259,12 @@
 | POST | `/auth/login` | 免登录 | 登录 | `POST system/auth/login` |
 | POST | `/auth/logout` | 登录 | 登出 | `POST /logout` |
 | POST | `/auth/register` | 免登录 | 自助注册（开关控制） | `POST system/auth/register` |
-| POST | `/auth/captcha` | 免登录 | 生成验证码 | `POST captcha/get` |
-| GET | `/auth/captcha/options` | 免登录 | 验证码类型选项 | `GET captcha/type/options` |
+| POST | `/auth/captcha` | 免登录 | 生成验证码（仅 SLIDER，返回完整 data URI） | `POST captcha/get` |
+| GET | `/auth/captcha/options` | 免登录 | 验证码类型选项（仅 SLIDER） | `GET captcha/type/options` |
 | GET | `/auth/once-token` | 登录 | 一次性令牌 | `GET system/auth/onceToken` |
 | POST | `/auth/reload` | 登录 | 重新装配会话并返回最新 AuthProfile | `POST system/auth/reloadData` |
 | POST | `/auth/unlock` | 登录 | 锁屏解锁（校验密码） | — |
-| GET | `/profile` | 登录 | 用户信息 + 角色 + 权限 + 路由 + 部门 + 岗位 + 多标签 + 权限版本 | `GET system/profile/info` |
+| GET | `/profile` | 登录 | 用户信息 + 角色 + 权限 + 路由 + 部门 + 岗位 + 多标签 + **主题** + 权限版本 | `GET system/profile/info` |
 | GET | `/profile/check` | 登录 | 登录后检查项（密码过期等） | `GET system/profile/postLoginCheck` |
 | PUT | `/profile/basics` | 登录 | 修改昵称/头像/性别/邮箱/手机 | `POST system/profile/basics` |
 | PUT | `/profile/password` | 登录 | 修改密码 | `POST system/profile/password` |
@@ -475,12 +495,13 @@
 ## 9. 缓存与一致性约定（契约相关部分）
 
 - 字典/设置变更后，服务端立即失效 L1/L2；前端不需要手动刷新，但字典管理页提供「刷新缓存」按钮（`system:dict:reload`）。
+- **运维注意**：字典/设置采用 Redis + 进程内两级缓存，直接改数据库不会触发失效；必须调用刷新缓存接口或重启服务，否则读到旧值（详见 04 文档 4.3）。
 - 权限变更后不强制下线：前端收到 `PERMISSION_CHANGED` 显示「数据更新」红点，用户确认后调 `POST /auth/reload` 并重建路由。
 - 附件删除为逻辑删除，列表不再展示；已签发的下载链接在有效期内仍可用（业务语义：链接即凭证）。
 
 ## 10. OpenAPI 与前端类型
 
-- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.0`，共 114 个路径 / 138 个 operation / 56 个权限标识。
+- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.1`，共 114 个路径 / 138 个 operation / 56 个权限标识；v1.0.1 未新增或删除路径，仅补充字段与说明。
 - 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`，仅登录写 `authenticated`），便于生成权限矩阵与做越权检查。
 - 前端生成命令（在 `lihua-web`）：
 
@@ -505,3 +526,4 @@ npm run gen:api
 | --- | --- | --- | --- |
 | 0.9.0-draft | 2026-12-27 | 首版草案：路径 REST 化、细粒度权限、错误码体系、内置任务契约 | 前后端均未开工，无迁移成本 |
 | 1.0.0 | 2026-12-27 | **冻结版**：按原型 v1.0 收口 C1–C6；新增工作台聚合、锁屏解锁、我的登录设备、附件在线预览；公告支持定时发布（`status=3` + `scheduledPublishTime`）；移除任务管理端点与 `sys_job`（定时任务仍为 snail-job 外链）；新增错误码 1022 | 前后端按此实现；job 端点不实现；`/auth/reload` 改为返回 `AuthProfile` |
+| 1.0.1 | 2026-12-28 | **联调校准**：`AuthProfile` 增补 `theme`、会话角色改用 `ProfileRole`（去掉空 `menuIds`）；明确分页上限错误、验证码 data URI/SLIDER、once-token 仅 GET、CORS 白名单可配置、字典直改库不失效；标注 P1 未实现端点 | 均为兼容性增补；前端类型需重新生成；后端补 `theme` 字段与 CORS 配置项，其余按文档执行 |

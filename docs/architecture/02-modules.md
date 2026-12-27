@@ -200,6 +200,7 @@ lihua-web/
 - 页面不写 `if (code === 401)`，统一由 `request.ts` 的 `normalizeError()` 处理。
 - 权限判断只用 `v-perm` / `usePermission().has()`，权限字符串必须与后端 `@PreAuthorize` 完全一致（见 03 文档第 6 节）。
 - 每个域一个 api 文件、一个 views 目录；跨域组合逻辑放 `composables`，不新建「万能 api」。
+- `theme` store 以 `GET /profile` 返回的 `theme` 初始化；`PUT /profile/theme` 只负责持久化，不再单独查询主题。
 
 ## 5. 旧仓 → 新仓模块映射
 

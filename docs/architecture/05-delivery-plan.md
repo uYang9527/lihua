@@ -1,6 +1,6 @@
 # 05 实施拆分与阶段计划
 
-> 前置：契约 [03-api-contract.md](./03-api-contract.md) + [openapi.yaml](./openapi.yaml) **v1.0.0 已冻结（2026-12-27）**；原型《需求与范围 v1.0》《信息架构与页面清单 v1.0》已确认，MVP/P1 范围见第 2 节。
+> 前置：契约 [03-api-contract.md](./03-api-contract.md) + [openapi.yaml](./openapi.yaml) **v1.0.1（2026-12-28 联调校准，兼容 v1.0.0 冻结语义）**；原型《需求与范围 v1.0》《信息架构与页面清单 v1.0》已确认，MVP/P1 范围见第 2 节。
 > 本文只定顺序、依赖、验收标准，不给工期估算。
 
 ## 1. 交付物与责任
@@ -8,9 +8,9 @@
 | 交付物 | 负责人 | 依赖 | 验收人 |
 | --- | --- | --- | --- |
 | 架构方案（本目录）、契约 v1.0 | 系统架构师 | 原型范围确认 | 团队 |
-| 后端工程骨架、公共能力（framework-*） | 后端工程师 | 契约 v1.0.0、schema.sql | 架构师 |
+| 后端工程骨架、公共能力（framework-*） | 后端工程师 | 契约 v1.0.1、schema.sql | 架构师 |
 | 数据模型落地（Flyway V1/V2） | 后端工程师 | schema.sql | 架构师 |
-| 前端工程骨架、请求层、布局、路由 | 前端工程师 | 契约 v1.0.0 | 架构师 |
+| 前端工程骨架、请求层、布局、路由 | 前端工程师 | 契约 v1.0.1 | 架构师 |
 | 各业务域前后端实现 | 后端 + 前端 | 对应域契约冻结 | 架构师 |
 | 部署编排与联调环境 | 后端（后端主导）+ 前端配合 | 骨架完成 | 架构师 |
 | 契约回归与冒烟用例 | 前后端各自 | 各阶段完成 | 架构师 |
@@ -21,16 +21,16 @@
 
 ### P0 工程骨架与契约冻结（阻塞后续所有阶段）
 
-**目标**：两端能跑起来、能登录白屏页，按已冻结的 v1.0.0 契约与数据模型落地。
+**目标**：两端能跑起来、能登录白屏页，按已冻结的 v1.0.1 契约与数据模型落地。
 
 后端：
 
 - 建父 POM 与 12 个模块骨架，`lihua-admin` 可启动（端口 8085）。
 - `framework-core`：`ApiResponse`、`PageResult`、`PageQuery`、`BaseEntity`、错误码枚举、`BizException`、`GlobalExceptionHandler`。
 - `framework-data`：MyBatis-Plus 配置、审计填充、分页、Flyway 接入；执行 `schema.sql`（V1）。
-- `framework-web`：CORS、TraceId 过滤器、springdoc 暴露 `/v3/api-docs`。
-- `framework-security`：JWT 签发/校验、Redis 会话、登录/登出/验证码、401/403 响应。
-- `GET /profile` 返回空壳路由（可只含首页），`POST /auth/login` 可登录。
+- `framework-web`：CORS（`app.cors.allowed-origins`，默认 90/9090）、TraceId 过滤器、springdoc 暴露 `/v3/api-docs`。
+- `framework-security`：JWT 签发/校验、Redis 会话、登录/登出/验证码（v1.0.1 仅 SLIDER）、401/403 响应。
+- `GET /profile` 返回空壳路由与默认主题，`POST /auth/login` 可登录。
 - CI：`mvn -q verify`、`spectral lint`（可选）、OpenAPI 文件校验。
 
 前端：
@@ -43,7 +43,7 @@
 
 **退出标准**：`admin/123456` 登录成功，进入首页，刷新不掉登录，401 自动回登录页；`openapi.yaml` 通过 `openapi-spec-validator`；`schema.sql` 可在 MySQL 8 执行且种子数据完整。
 
-**门禁 G0（已通过）**：原型 v1.0 页面范围确认，契约 **v1.0.0 已冻结（2026-12-27）**，双方按 v1.0 开工；新增字段可先上，破坏性变更走 03 文档第 11 节。
+**门禁 G0（已通过）**：原型 v1.0 页面范围确认，契约 **v1.0.0 已冻结、v1.0.1 联调校准（2026-12-28）**，双方按 v1.0.1 开工；新增字段可先上，破坏性变更走 03 文档第 11 节。
 
 ### P1 认证、RBAC 与工作台（M1：可登录、可导航、可管权限）
 
@@ -118,7 +118,7 @@
 ## 4. 前后端协作机制
 
 - **契约先行**：任何端点先改 `openapi.yaml` 并评审，再写实现；前端用生成类型，禁止手写接口类型。
-- **Mock 兜底**：契约冻结后前端可用 `openapi` mock（如 MSW/Prism）先行开发页面，不等待后端。
+- **Mock 兜底**：契约冻结后前端可用 `openapi` mock（如 MSW/Prism）先行开发页面，不等待后端；P1-pending 端点清单见 03 文档 1.3。
 - **每日对齐**：以「域」为单位对齐（用户域、角色域…），一个域的后端接口与前端页面同批完成、同批联调。
 - **跨端分歧**：以本目录 03 文档与 `openapi.yaml` 为准；文档未覆盖的，由架构师裁决并补文档。
 - **联调数据**：统一使用 `schema.sql` 种子；禁止在联调库手工造字段，避免两端对字段理解不一致。

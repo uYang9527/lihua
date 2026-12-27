@@ -1,6 +1,6 @@
 # 01 技术选型与总体架构
 
-> 文档状态：v1.0（2026-12-27 冻结，与契约 v1.0.0 同步）
+> 文档状态：v1.0.1（2026-12-28 联调校准，与契约 v1.0.1 同步）
 > 适用工程：`lihua-next`（后端） / `lihua-web`（前端，重建）
 > 参考基线：`lihua` 3.1.0（后端单体）、`lihua-web` 3.1.1（Vue3 管理端）
 
@@ -114,6 +114,7 @@
 - **理由**：字典与设置在每次页面加载都被读取，二级缓存把 QPS 从 Redis 转移到进程内；统一 key 让缓存监控页面可分组展示。
 - **替代方案**：纯 Redis（多一跳网络）、Spring Cache 抽象（注解方便但难以表达「先更库再删缓存 + 版本号」）。
 - **影响**：`/monitor/cache/*` 按前缀分组；缓存删除必须幂等；不在缓存里存大对象（附件内容不缓存）。
+- **运维约束**：字典/设置为两级缓存，直接改数据库不会触发失效，必须调用刷新缓存接口或重启；该约束写入 03/04 文档，后续如引入 binlog 订阅再放开。
 
 ### ADR-007 前端沿用 Vue3 技术栈，补类型生成与请求归一化
 
@@ -224,6 +225,7 @@ flowchart LR
 ```
 
 - 配置分环境：`application.yml`（公共）+ `application-dev.yml` / `application-prod.yml`；敏感项（JWT 密钥、附件签名密钥、数据库口令、对象存储凭证）一律环境变量注入，缺失即启动失败（fail-fast）。
+- CORS：`app.cors.allowed-origins` 为逗号分隔白名单，开发默认 `http://localhost:90,http://localhost:9090`，生产必须显式配置，禁止 `*` 与携带凭证。
 - 健康检查：`GET /actuator/health`（仅 health，其他端点关闭）；compose `healthcheck` 探主端口；优雅停机 `server.shutdown=graceful`。
 - 多实例要求：会话在 Redis（无状态）；WS 广播走 Redis pub/sub；内部定时任务用条件更新/分布式锁保证幂等。三者满足即可横向扩容。
 - 前端：`npm run build` 产物由 nginx 托管，`/api` 与 `/ws` 反代到后端；生产开启 gzip 与长期缓存（`index.html` 不缓存）。
@@ -234,14 +236,14 @@ flowchart LR
 
 1. `POST /api/v1/auth/login`（免登录，限流）→ 校验验证码（若开启）→ 校验账号密码（BCrypt）→ 检查状态/锁定/密码有效期。
 2. 生成 `jti`，装配会话：用户、角色、权限集合、部门树、岗位、默认部门、`permissionVersion`；写 `login:session:{userId}:{jti}`（TTL = token 有效期）。
-3. 返回 `{token, expiresIn, mustChangePassword}`；前端存 token，调用 `GET /api/v1/profile` 拉取路由与按钮权限。
+3. 返回 `{token, expiresIn, mustChangePassword}`；前端存 token，调用 `GET /api/v1/profile` 拉取路由、按钮权限与主题。
 4. 每次请求：JWT 验签 → 校验 `jti` 会话存在 → 若 `pv` 落后当前版本，重新装配会话（权限热更新）→ 续期判断（剩余 < 15m 时响应头 `X-New-Token`）。
 5. 登出/强退：删除会话 + 递增 `tokenVersion`；改密、角色/菜单变更：递增受影响用户的 `permissionVersion`，WS 推送 `PERMISSION_CHANGED`。
 
 ### 6.2 权限装配与实时刷新
 
 1. 登录或 `GET /profile` 时，按 `sys_user_role → sys_role_menu → sys_menu` 求权限并集，超级管理员直接取全量 `perms`。
-2. 菜单变更事务提交后：递增权限版本 → 找受影响在线用户（按角色反查会话）→ 发 `PERMISSION_CHANGED` → 前端置「数据更新」红点，用户点击后调 `POST /profile/reload`（重新装配会话并刷新路由）。
+2. 菜单变更事务提交后：递增权限版本 → 找受影响在线用户（按角色反查会话）→ 发 `PERMISSION_CHANGED` → 前端置「数据更新」红点，用户点击后调 `POST /auth/reload`（重新装配会话并返回最新 `AuthProfile`）。
 3. 服务端 `@PreAuthorize` 兜底；前端 `v-perm` 只做展示层控制。
 
 ### 6.3 附件上传与下载
@@ -270,7 +272,7 @@ flowchart LR
 | 上传 | 单文件 ≤ 100MB，分片 5MB | 流式处理，禁止 `getBytes()` 全量进堆 |
 | 首屏 | 生产环境 < 2s（内网） | 路由懒加载、gzip、静态资源长缓存 |
 | 安全 | 密码 BCrypt、登录失败锁定、IP 白名单、限流、防重提交 | `framework-security` + `@RateLimit` / `@PreventDuplicateSubmit` |
-| 传输 | 仅 HTTPS（生产由 nginx 终结） | HSTS、CORS 白名单（不使用 `*`） |
+| 传输 | 仅 HTTPS（生产由 nginx 终结） | HSTS；CORS 白名单由 `app.cors.allowed-origins` 配置（默认 90/9090） |
 | 审计 | 所有写操作留痕，含 traceId | `@Log` 注解 + AOP，敏感字段脱敏 |
 | 可观测 | traceId 贯穿日志与响应；慢 SQL > 500ms 告警 | MDC + 响应体 traceId + p6spy/慢日志 |
 | 数据保留 | 操作/登录日志 180 天；附件临时分片 24 小时 | 平台内部定时清理（Spring TaskScheduler，幂等批量删除） |
@@ -283,7 +285,7 @@ flowchart LR
 | 基础能力模块 | 14 个 `lihua-base-*` | 合并为 9 个 `framework-*` | 见 02 文档映射表 |
 | 认证 | JWT + Redis 快照 | 沿用 + `jti/pv` | 补齐即时吊销与权限热更新 |
 | 授权 | `hasRole('ROLE_admin')` | 细粒度 `hasAuthority` | 旧方式仅保留超管语义（通过全集权限实现） |
-| App 端接口 | `controller/app/**` | **v1.0.0 不纳入** | 移动端仓库不在本期范围，仍在确认；保留 `/app` 前缀扩展位 |
+| App 端接口 | `controller/app/**` | **v1.x 不纳入** | 移动端仓库不在本期范围，仍在确认；保留 `/app` 前缀扩展位 |
 | 定时任务 | 外部 Snail Job（页面外链） | 沿用外部 Snail Job；平台内部轻量定时只做公告发布/日志清理 | 不新增任务表与任务管理页 |
 | 附件 | 本地 + 阿里云 OSS SDK | 本地 + S3 兼容 | 本地可联调 MinIO |
 | 验证码 | tianai-captcha | 沿用 | 但响应改为统一 envelope |

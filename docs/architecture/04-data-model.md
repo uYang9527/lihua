@@ -1,6 +1,7 @@
 # 04 数据模型与建库方案
 
 > 权威 DDL：[schema.sql](./schema.sql)（MySQL 8.0+，单库 `lihua_next`）
+> 文档状态：v1.0.1（2026-12-28 联调校准，无表结构变更）
 > 本文说明设计规范、表职责、索引与演进策略；字段级定义以 DDL 为准。
 
 ## 1. 设计规范
@@ -100,10 +101,12 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 - 字典值（`value`）归代码所有，管理端只允许改 `label`/`tag_style`/`sort`；Service 层对改值操作直接拒绝（`DictEnum` 与种子对齐）。
 - 字典类型 `type`：0 普通平铺、1 树形（`sys_dict_data.parent_id`）；`business_domain` 用于前端按业务域聚合展示。
 - 缓存 key：`lh:dict:type:{code}` 与 `lh:dict:data:{code}`；写入后删除 L1/L2，失败进入本地重试队列。
+- **运维约束**：字典采用 Redis + 进程内两级缓存，直接改库不会感知；必须调用 `POST /system/dict-types/cache/reload` 或重启服务。该约束同样适用于 `sys_setting`。
 
 ### 4.4 配置
 
 - `sys_setting` 是 key-value + JSON：`CaptchaSetting`、`DefaultPasswordSetting`、`SignUpSetting`、`GrayModelSetting`、`SameAccountLoginSetting`、`IntervalUpdatePasswordSetting`、`RestrictAccessIpSetting`；`group_code`（`auth` / `security` / `system`）支撑 P1 设置分组页，无需再改表。
+- 用户主题复用该表：`setting_key = user_theme:{userId}`，`value_json` 为主题对象；`GET /profile` 读取后随会话返回（`AuthProfile.theme`），前端无需再单独请求。
 - 读取路径：本地 Caffeine（TTL 5 分钟）→ Redis → DB；保存后主动失效并广播（多实例经 Redis pub/sub）。
 - 公开开关只暴露 `captchaEnabled`、`signUpEnabled`、`grayMode` 与验证码类型，不泄露 IP 白名单、默认密码等敏感配置。
 

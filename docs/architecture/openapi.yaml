@@ -1,14 +1,15 @@
 openapi: 3.1.0
 info:
   title: LiHua Next Admin API
-  version: 1.0.0
+  version: 1.0.1
   description: |
-    新一代后台管理系统管理端接口契约（**v1.0.0 冻结版**，2026-12-27）。
+    新一代后台管理系统管理端接口契约（**v1.0.1 联调校准版**，2026-12-28；兼容 v1.0.0 冻结语义）。
 
     - 统一前缀 `/api/v1`，JSON 字段 camelCase，主键为字符串雪花 ID，时间为 ISO-8601 带时区。
     - 响应统一 `{code,msg,data,traceId}`；HTTP 状态码与 `code` 同源，业务语义码使用 1xxx 段。
     - 每个 operation 的 `x-permission` 为权限标识；`anonymous` 表示免登录，`authenticated` 表示仅需登录。
     - **写操作一律按 perms 鉴权**（`hasAuthority`），前端按钮权限与后端注解使用同一标识。
+    - v1.0.1 仅做兼容性澄清与增补（profile 返回主题、角色精简结构、验证码字段说明、分页边界），未删除/改名任何端点。
     - 契约变更流程见 docs/architecture/03-api-contract.md 第 11 节。
   contact:
     name: 架构组
@@ -115,9 +116,11 @@ paths:
         - name: type
           in: query
           required: false
-          description: 验证码类型，缺省由服务端按配置随机
+          description: 验证码类型；v1.0.1 仅实现 SLIDER，缺省即 SLIDER
           schema:
             type: string
+            enum: [SLIDER]
+            default: SLIDER
       responses:
         '200':
           $ref: '#/components/responses/CaptchaOk'
@@ -135,7 +138,7 @@ paths:
   /auth/once-token:
     get:
       tags: [Auth]
-      summary: 获取一次性令牌（高风险操作，60 秒有效）
+      summary: 获取一次性令牌（仅 GET，其他方法返回 405；令牌 60 秒有效）
       x-permission: authenticated
       responses:
         '200':
@@ -2108,6 +2111,7 @@ components:
           type: string
     PageQuery:
       type: object
+      description: 分页参数；`pageNum > 9999` 或 `pageSize > 100` 时返回 400（msg 为「请求参数不合法」，不返回字段级 errors）
       properties:
         pageNum: {type: integer, minimum: 1, maximum: 9999, default: 1}
         pageSize: {type: integer, minimum: 1, maximum: 100, default: 10}
@@ -2209,12 +2213,12 @@ components:
       type: object
       required: [id, type]
       properties:
-        id: {type: string}
-        type: {type: string}
-        backgroundImage: {type: string}
-        templateImage: {type: string}
-        data: {description: 交由前端验证码组件消费的原始结构}
-        expireSeconds: {type: integer}
+        id: {type: string, description: 验证码会话 id，登录时回传 captchaId}
+        type: {type: string, enum: [SLIDER], description: 验证码类型，v1.0.1 仅 SLIDER}
+        backgroundImage: {type: string, description: 完整 data URI（如 data:image/png;base64,...），可直接作为 img src}
+        templateImage: {type: string, description: 完整 data URI（如 data:image/png;base64,...），可直接作为 img src}
+        data: {description: 滑块校验原始结构（拼图位置/容错等），由前端验证码组件消费}
+        expireSeconds: {type: integer, description: 有效期秒数}
     CaptchaTypeOption:
       type: object
       required: [value, label]
@@ -2274,13 +2278,23 @@ components:
       required: [password]
       properties:
         password: {type: string, maxLength: 64}
+    Theme:
+      type: object
+      additionalProperties: true
+      description: 主题配置（颜色、暗色、灰色模式等键值），与 PUT /profile/theme 的 body 结构一致
     ThemeSave:
       type: object
       required: [theme]
       properties:
-        theme:
-          type: object
-          additionalProperties: true
+        theme: {$ref: '#/components/schemas/Theme'}
+    ProfileRole:
+      type: object
+      description: 会话中的角色精简结构；不含 menuIds（菜单权限已扁平化为 permissions）
+      properties:
+        id: {type: string}
+        name: {type: string}
+        code: {type: string}
+        status: {type: integer, enum: [0, 1]}
     AuthProfile:
       type: object
       required: [userInfo, roles, permissions, routers, depts, posts, viewTabs]
@@ -2288,7 +2302,7 @@ components:
         userInfo: {$ref: '#/components/schemas/CurrentUser'}
         roles:
           type: array
-          items: {$ref: '#/components/schemas/Role'}
+          items: {$ref: '#/components/schemas/ProfileRole'}
         permissions:
           type: array
           items: {type: string}
@@ -2306,6 +2320,8 @@ components:
         viewTabs:
           type: array
           items: {$ref: '#/components/schemas/ViewTab'}
+        theme:
+          $ref: '#/components/schemas/Theme'
         permissionVersion: {type: integer, format: int64}
         permissionUpdate: {type: boolean, description: 权限数据已变更，前端显示「数据更新」红点}
     User:
