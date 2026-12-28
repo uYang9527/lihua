@@ -1,7 +1,7 @@
 # 03 接口契约
 
-> 契约版本：**v1.0.2（2026-12-28 联调校准，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.2`）
-> 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1，联调差异裁决见 1.2、1.4。
+> 契约版本：**v1.0.3（2026-12-28 收口，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.3`）
+> 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1，联调差异裁决见 1.2、1.4、1.5。
 > 冻结后新增走「只增不改」，破坏性变更走第 11 节流程；移动端 `/app/**`、数据级（部门）权限、旧库迁移仍为扩展点，不纳入 v1.x。
 
 ## 1. 传输与通用约定
@@ -72,15 +72,15 @@
 | 2 | `profile` 未返回 `theme`，主题存 `sys_setting` 的 `user_theme:{userId}` | **增补**：`AuthProfile.theme` 返回主题对象；后端从该配置键读取，未设置返回默认主题；`PUT /profile/theme` 不变 | 前端登录后直接用 `profile.theme` 初始化，少一次请求；后端补字段（可空兼容） |
 | 3 | `profile.roles[].menuIds` 恒为空 | **不填值**：会话角色改用精简结构 `ProfileRole`（`id/name/code/status`，无 `menuIds`）；`menuIds` 只在角色详情接口返回 | 前端类型收窄，禁止依赖会话角色的 `menuIds`；需要菜单权限用 `permissions` |
 | 4 | CORS 默认只放行 90 | **改为可配置白名单**：`app.cors.allowed-origins`，默认包含 90 与 9090；生产走环境变量 | 后端改配置项；前端多端口开发无需改代码 |
-| 5 | `pageSize` 上限 100，超限返回「请求参数不合法」 | **契约明确**：`pageNum > 9999` 或 `pageSize > 100` → HTTP 400、`code=400`、`msg=请求参数不合法`，不返回字段级 `errors` | 前端分页组件上限 100；不要依赖错误消息文案 |
+| 5 | `pageSize` 上限 100，超限返回「请求参数不合法」 | ~~**契约明确**：HTTP 400、`code=400`、`msg=请求参数不合法`，不返回字段级 `errors`~~ → **v1.0.3 修正**：以实现为准，返回字段级 `data.errors`，见 1.5 第 3 项 | 前端分页组件上限 100；v1.0.3 起按字段级错误提示 |
 | 6 | 字典为 Redis + 进程内两级缓存，直接改库不失效 | **写入文档**：直连数据库修改字典/设置属于不支持操作；必须调用「刷新缓存」（`system:dict:reload`）或重启 | 运维按文档执行；后端不新增自动监听（避免 binlog 依赖） |
 | 7 | 验证码 `backgroundImage`/`templateImage` 已是完整 data URI | **明确字段语义**：两者均为 `data:image/...;base64,...` 完整串，可直接作为 `img src`；`data` 为滑块校验原始结构 | 前端不再拼接前缀；类型生成后按 string 处理 |
 | 8 | 一次性令牌实际为 GET，POST 返回 405 | **统一为 GET** `/auth/once-token`；其他方法 405 | 前端确认用 GET；后端保持 |
 | 9 | 验证码实际仅实现 `SLIDER` | **契约收敛**：`type` 枚举固定 `SLIDER`，`/auth/captcha/options` 只返回 SLIDER；新增类型需升小版本并同步前端组件 | 前端只渲染滑块；不要按类型做分支预留 |
 
-### 1.3 实现状态（v1.0.2 时点）
+### 1.3 实现状态（v1.0.3 时点）
 
-**P1 已全部交付**：`/dashboard/summary`、`/system/notices/**`、`/system/inbox/**`、`/system/attachments/**`、`/system/logs/**`、`/monitor/**`、用户/部门/岗位导入导出均已实现，无 pending 端点。后续如出现延期，只更新本节状态，不改契约。
+**P1 已全部交付**：`/dashboard/summary`、`/system/notices/**`、`/system/inbox/**`、`/system/attachments/**`、`/system/logs/**`、`/monitor/**`、用户/部门/岗位导入导出均已实现，无 pending 端点。v1.0.3 的公告重发、会话角色字段删除、分页字段级错误、主题结构归一、强退语义、任务外链说明均已按本版落地。后续如出现延期，只更新本节状态，不改契约。
 
 ### 1.4 联调差异裁决（v1.0.2）
 
@@ -92,6 +92,19 @@
 | 4 | 附件仅本地存储 `storageType=local` | **能力声明**：枚举保留 `local`/`s3`，v1.0.2 仅 `local` 可用；S3/OSS 计划 P3 启用，前端不得假设当前一定有 `s3` | 前端展示按返回值；后端 P3 补实现，契约不破坏 |
 | 5 | 登录日志 `region` 为 null（无 IP 归属地库） | **允许为空**：`region` 改为 `string \| null`（登录/操作日志、在线用户、我的设备、工作台最近登录同此约定），前端显示 `-` | 前端类型加 null 判断；后端保持 null |
 | 6 | 导入结果 `{successCount,failCount,errors[]}` | **确认契约一致**：`ImportResult` 结构与字段名不变，`errors[]` 元素为 `{row,message}` | 前端直接消费；无改动 |
+
+> 1.2 为 v1.0.1 时点裁决；其中第 5 项（分页上限错误）已被 v1.0.3 修正，最终口径以 1.5 为准。
+
+### 1.5 收口裁决（v1.0.3）
+
+| # | 差异 | 裁决 | 对前后端的影响 |
+| --- | --- | --- | --- |
+| 1 | 公告撤回后不能重新发布 | **允许重发并明确状态机**：`0草稿/1已发布/2已撤回/3待发布`；`0/2/3 → 1` 可发布或重发，`1 → 2` 可撤回；非法迁移返回 1016；已发布编辑/删除返回 1023（需先撤回）。重新发布更新 `releaseTime`、保留已读记录并重新推送 WS `NOTICE` | 后端放开 `2→1` 并补校验；前端已发布态禁用编辑/删除，撤回后显示「重新发布」 |
+| 2 | `AuthProfile.roles` 含 `menuIds` | **使用 `ProfileRole`（id/name/code/status）**，实现删除该字段；`Role.menuIds` 仅角色详情返回 | 前端会话角色不再有 `menuIds`；需重新生成类型 |
+| 3 | `pageSize` 超限错误结构 | **以实现为准**：HTTP 400、`code=400`、`msg=请求参数不合法`，`data.errors=[{field:"pageSize",message:"每页条数最大为 100"}]` | 前端取字段级提示，不再只读 `msg` |
+| 4 | 主题存储键与结构 | **统一** `sys_setting.setting_key = user_theme:{userId}`，结构 `{mode,colorPrimary}`；读取兼容旧 `{dark,primaryColor}` 并在服务端归一化，写入只写新结构 | 前端按新结构读写；旧用户主题自动兼容，无需迁移 |
+| 5 | 强退行为 | **仅删除选中会话**；删除后该用户仍有其他会话时不推送、不断开；仅当已无其他会话时才推送 `FORCE_LOGOUT` 并以 4002 关闭 WS | 后端按会话集合处理；前端 4002 统一回登录页，避免误踢其他设备 |
+| 6 | 任务入口与 WS 重连 | `/monitor/job` 是前端路由/菜单外链，指向外部 snail-job，**本服务不实现任务接口**；WS 断线由前端指数退避重连，服务端不维护离线队列、不补发历史消息 | 前端不要请求 `/api/v1/monitor/job`；重连后主动拉 `profile` 与未读数补齐状态 |
 
 ## 2. 鉴权与会话
 
@@ -142,7 +155,7 @@
 | 端点 | 说明 |
 | --- | --- |
 | `POST /auth/logout` | 删除当前 `jti` 会话并记登录日志；幂等，已失效 token 调用同样返回 200 |
-| 强退（管理员） | 由 `DELETE /monitor/logged-users` 触发；被强退端收到 WS `FORCE_LOGOUT` |
+| 强退（管理员） | `DELETE /monitor/logged-users` 仅删除 body 中 `cacheKeys` 对应会话；若该用户仍有其他会话，不推送、不断开；仅当已无其他会话时推送 WS `FORCE_LOGOUT` 并以 4002 关闭连接 |
 | `GET /auth/once-token` | 返回 60 秒有效的一次性令牌，用于重置密码、删除角色等高风险操作，放在 `X-Once-Token` 头；**仅支持 GET**，其他方法 405 |
 | `POST /auth/reload` | 重新装配当前会话并返回最新 `AuthProfile`（对应原型 `system/auth/reloadData`），用于权限变更后的「数据更新」；不登出、不换 token |
 | `POST /auth/unlock` | 锁屏解锁：校验当前账号密码，成功返回 200；锁屏状态由前端本地维护，服务端只做密码校验与限流 |
@@ -155,7 +168,7 @@
 
 ## 3. 请求约定（分页、查询、校验）
 
-- 分页请求放在 **POST body**（便于传复合筛选），字段 `pageNum`（默认 1，上限 9999）、`pageSize`（默认 10，上限 100）。超过上限返回 HTTP 400、`code=400`、`msg=请求参数不合法`，不返回字段级 `errors`。
+- 分页请求放在 **POST body**（便于传复合筛选），字段 `pageNum`（默认 1，上限 9999）、`pageSize`（默认 10，上限 100）。`pageSize > 100` 返回 HTTP 400、`code=400`、`msg=请求参数不合法`，并在 `data.errors` 返回字段级错误：`[{field:"pageSize",message:"每页条数最大为 100"}]`。
 - 列表类小数据（树、选项）用 GET，不返回分页结构。
 - 排序固定：`sort asc, create_time desc`（或业务定义），**不接受前端任意排序字段**，避免 SQL 注入与索引失效。
 - 校验分组：`CreateGroup` / `UpdateGroup` / `QueryGroup`；新增不校验 id，更新必校验 id。
@@ -207,6 +220,7 @@
 | 1020 | 409 | 任务正在执行 | 手动触发 |
 | 1021 | 403 | 一次性令牌无效或已使用 | 高风险操作 |
 | 1022 | 400 | 定时发布时间必须晚于当前时间 | 公告定时发布 |
+| 1023 | 409 | 公告已发布，请先撤回 | 编辑/删除已发布公告 |
 
 - 错误码只增不改；新增需同步本文档、`openapi.yaml` 对应响应说明与前端错误码映射表，并通知前端。
 - 后端禁止把异常堆栈、SQL、表名放进 `msg`。
@@ -378,10 +392,10 @@
 | GET | `/system/notices/{id}` | `system:notice:read` | 详情（编辑态） | `GET system/notice/{id}` |
 | GET | `/system/notices/{id}/preview` | `system:notice:read` | 管理端预览（不限状态） | `GET system/notice/managePreview/{id}` |
 | POST | `/system/notices` | `system:notice:create` | 新增草稿 | `POST system/notice` |
-| PUT | `/system/notices/{id}` | `system:notice:update` | 编辑 | `POST system/notice` |
-| DELETE | `/system/notices` | `system:notice:delete` | 批量删除 | `DELETE system/notice` |
-| POST | `/system/notices/{id}/publish` | `system:notice:publish` | 发布 | `POST system/notice/release/{id}` |
-| POST | `/system/notices/{id}/revoke` | `system:notice:revoke` | 撤回 | `POST system/notice/revoke/{id}` |
+| PUT | `/system/notices/{id}` | `system:notice:update` | 编辑（仅 0/2/3，已发布 1023） | `POST system/notice` |
+| DELETE | `/system/notices` | `system:notice:delete` | 批量删除（已发布需先撤回） | `DELETE system/notice` |
+| POST | `/system/notices/{id}/publish` | `system:notice:publish` | 发布/重新发布（0/2/3 → 1） | `POST system/notice/release/{id}` |
+| POST | `/system/notices/{id}/revoke` | `system:notice:revoke` | 撤回（仅 1 → 2） | `POST system/notice/revoke/{id}` |
 | POST | `/system/notices/{id}/readers/page` | `system:notice:read` | 已读/未读用户分页 | `POST system/notice/readInfo` |
 | POST | `/system/inbox/notices/page` | 登录 | 我的通知分页 | `POST system/notice/list` |
 | GET | `/system/inbox/notices/{id}` | 登录 | 已发布公告详情 | `GET system/notice/preview/{id}` |
@@ -390,6 +404,17 @@
 | PUT | `/system/inbox/notices/{id}/star` | 登录 | 星标/取消 | `POST system/notice/star/{id}/{star}` |
 
 > 定时发布：`POST /system/notices` 或 `PUT /system/notices/{id}` 的 body 传入 `scheduledPublishTime` 即进入 `status=3 待发布`；平台内部调度每 60 秒到点发布，发布/撤回权限复用 `system:notice:publish` / `revoke`。
+
+**公告状态机**
+
+| 当前状态 | 允许动作 | 目标状态 | 说明 |
+| --- | --- | --- | --- |
+| 0 草稿 | 发布 / 定时 / 编辑 / 删除 | 1 / 3 / 0 / — | 正常编辑 |
+| 2 已撤回 | 重新发布 / 重新定时 / 编辑 / 删除 | 1 / 3 / 2 / — | **允许重发**；更新 `releaseTime`，保留已读记录并重新推送 WS `NOTICE` |
+| 3 待发布 | 立即发布 / 到点发布 / 编辑 / 删除 | 1 / 1 / 3 / — | 立即发布清空定时时间；到点由内部调度执行 |
+| 1 已发布 | 撤回 | 2 | 编辑/删除返回 1023，需先撤回；再次发布返回 1016 |
+
+- 非法迁移统一返回 `1016`（409）；已发布编辑/删除返回 `1023`（409）；定时时间早于当前返回 `1022`（400）。
 
 ### 6.8 附件
 
@@ -447,7 +472,7 @@
 | DELETE | `/monitor/cache/key` | `monitor:cache:delete` | 删除 key | `DELETE monitor/cache/key` |
 | GET | `/monitor/server` | `monitor:server:read` | 服务器/JVM/磁盘 | `GET monitor/server` |
 
-> 定时任务：按原型结论**继续使用 snail-job**，菜单为外链（`sys_menu.menu_type=link`、`link_path` 指向调度中心），本契约不提供任务管理端点，也不建 `sys_job` / `sys_job_log` 表。公告定时发布与日志清理属于平台内部轻量调度，不暴露任务管理接口。
+> 定时任务：按原型结论**继续使用 snail-job**，菜单为外链（`sys_menu.menu_type=link`、`link_path` 指向调度中心），本契约不提供任务管理端点，也不建 `sys_job` / `sys_job_log` 表。`/monitor/job` 是前端路由/外链入口，**不是本服务 API**，前端不得请求 `/api/v1/monitor/job`。公告定时发布与日志清理属于平台内部轻量调度，不暴露任务管理接口。
 
 ### 6.11 版本发布（P1）
 
@@ -492,9 +517,10 @@
 { "type": "PING", "data": "ping" }
 ```
 
-- 心跳 30 秒一次；连续 2 次无 `PONG` 视为断线，前端指数退避重连（1s→2s→…→30s 封顶）。
-- 关闭码：`4001` token 无效、`4002` 会话被替换、`4003` 超出连接上限。
-- 可靠性：公告落库，离线用户通过收件箱接口补齐；瞬时事件（权限变更、强退）不补发。
+- 心跳 30 秒一次；连续 2 次无 `PONG` 视为断线，**断线重连由前端指数退避**（1s→2s→4s→…→30s 封顶，重连成功后复位）。
+- 关闭码：`4001` token 无效、`4002` 会话被替换或强退后已无其他会话、`4003` 超出连接上限。收到 `4002` 前端统一清理登录态并回登录页；`4001` 同 401 处理。
+- 强退语义：管理员强退只删除选中 `cacheKey` 对应会话；该用户仍有其他会话时不推送 `FORCE_LOGOUT`、不断开任何连接。仅当删除后已无其他会话，才向残留连接推送 `FORCE_LOGOUT` 并以 `4002` 关闭。
+- 可靠性：**服务端不维护离线队列、不补发历史消息**；公告等持久数据由收件箱接口补齐（重连后前端主动拉 `profile`、未读数与列表），`PERMISSION_CHANGED`、`SYSTEM` 等瞬时事件丢失即丢失，不重放。
 
 ## 8. 文件与导出约定
 
@@ -516,7 +542,7 @@
 
 ## 10. OpenAPI 与前端类型
 
-- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.2`，共 114 个路径 / 138 个 operation / 56 个权限标识；v1.0.2 未新增或删除 REST 路径，仅补充字段可空与说明，并新增 `x-websocket` 扩展。
+- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.3`，共 114 个路径 / 138 个 operation / 56 个权限标识；v1.0.3 未新增或删除 REST 路径，仅补充说明与扩展（`x-notice-state-machine` 状态机、`x-websocket` 重连/强退语义、`PageQuery` 字段级错误、`Theme` 结构与兼容说明、公告状态描述）。
 - 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`，仅登录写 `authenticated`），便于生成权限矩阵与做越权检查。
 - 前端生成命令（在 `lihua-web`）：
 
@@ -543,3 +569,4 @@ npm run gen:api
 | 1.0.0 | 2026-12-27 | **冻结版**：按原型 v1.0 收口 C1–C6；新增工作台聚合、锁屏解锁、我的登录设备、附件在线预览；公告支持定时发布（`status=3` + `scheduledPublishTime`）；移除任务管理端点与 `sys_job`（定时任务仍为 snail-job 外链）；新增错误码 1022 | 前后端按此实现；job 端点不实现；`/auth/reload` 改为返回 `AuthProfile` |
 | 1.0.1 | 2026-12-28 | **联调校准**：`AuthProfile` 增补 `theme`、会话角色改用 `ProfileRole`（去掉空 `menuIds`）；明确分页上限错误、验证码 data URI/SLIDER、once-token 仅 GET、CORS 白名单可配置、字典直改库不失效；标注 P1 未实现端点 | 均为兼容性增补；前端类型需重新生成；后端补 `theme` 字段与 CORS 配置项，其余按文档执行 |
 | 1.0.2 | 2026-12-28 | **P1 交付校准**：WS 地址对齐 `/api/v1/ws` 并补代理要求；确认 `profile.theme`、日志类型、导入结果结构；`region` 允许 null；附件说明仅 local（s3 留 P3）；P1 实现状态改为已完成 | 前端改 WS 地址与代理配置、`region` 加空值判断；后端无接口改动；REST 契约不变 |
+| 1.0.3 | 2026-12-28 | **联调遗留收口**：①公告允许撤回后重发并内置状态机（`0/1/2/3`，`2→1` 重发，已发布编辑/删除 1023、非法迁移 1016）；②`AuthProfile.roles` 固定为 `ProfileRole`（无 `menuIds`），实现删字段；③`pageSize>100` 明确 HTTP 400 + `data.errors=[{field,message}]`（「每页条数最大为 100」）；④主题统一键 `user_theme:{userId}`、结构 `{mode,colorPrimary}`，读取兼容旧 `{dark,primaryColor}` 并在服务端归一；⑤强退仅删选中会话，仅无其他会话时才 `FORCE_LOGOUT` + 4002 关闭；⑥`/monitor/job` 为外部 snail-job 前端外链、本服务不实现，WS 重连前端指数退避、服务端不补发历史消息 | 前端：公告页加「重新发布」与状态约束、重新生成类型（`roles` 无 `menuIds`）、分页读 `data.errors`、主题读写新结构、4002 统一下线、不要请求 `/monitor/job`；后端：放开公告 `2→1`、删 `roles.menuIds`、分页错误带 `errors`、主题读取归一化、强退按会话集合判断、确认无 job 接口 |

@@ -1,16 +1,16 @@
 openapi: 3.1.0
 info:
   title: LiHua Next Admin API
-  version: 1.0.2
+  version: 1.0.3
   description: |
-    新一代后台管理系统管理端接口契约（**v1.0.2 联调校准版**，2026-12-28；兼容 v1.0.0 冻结语义）。
+    新一代后台管理系统管理端接口契约（**v1.0.3 收口版**，2026-12-28；兼容 v1.0.0 冻结语义）。
 
     - 统一前缀 `/api/v1`，JSON 字段 camelCase，主键为字符串雪花 ID，时间为 ISO-8601 带时区。
     - 响应统一 `{code,msg,data,traceId}`；HTTP 状态码与 `code` 同源，业务语义码使用 1xxx 段。
     - 每个 operation 的 `x-permission` 为权限标识；`anonymous` 表示免登录，`authenticated` 表示仅需登录。
     - **写操作一律按 perms 鉴权**（`hasAuthority`），前端按钮权限与后端注解使用同一标识。
     - WebSocket 与 REST 共用 context-path：`ws://{host}:8085/api/v1/ws?token=<jwt>`（见 `x-websocket`）。
-    - v1.0.2 仅做兼容性澄清：WS 路径对齐、`region` 可空、附件存储能力说明、P1 实现状态更新，未删除/改名任何 REST 端点。
+    - v1.0.3 收口：公告状态机（撤回可重发）、分页字段级错误、主题结构与兼容、强退仅删选中会话、任务入口外链说明；未新增/删除 REST 路径。
     - 契约变更流程见 docs/architecture/03-api-contract.md 第 11 节。
   contact:
     name: 架构组
@@ -24,6 +24,20 @@ x-websocket:
   query: token
   subprotocol: lh.v1
   proxy: '开发 Vite 需开启 ws: true 且不 rewrite；生产 nginx 需 proxy_http_version 1.1 并透传 Upgrade/Connection'
+  reconnect: 前端指数退避（1s→2s→…→30s），服务端不补发历史消息
+  forceLogout: 仅当目标用户已无其他会话时推送 FORCE_LOGOUT，并以 4002 关闭该用户连接
+x-notice-state-machine:
+  states: {'0': 草稿, '1': 已发布, '2': 已撤回, '3': 待发布}
+  transitions:
+    - {from: 0, to: 1, action: publish}
+    - {from: 0, to: 3, action: schedule}
+    - {from: 2, to: 1, action: republish}
+    - {from: 2, to: 3, action: reschedule}
+    - {from: 3, to: 1, action: publish-now-or-due}
+    - {from: 1, to: 2, action: revoke}
+  errors:
+    invalidTransition: 1016
+    publishedReadonly: 1023
 tags:
   - name: Auth
     description: 登录、注册、验证码、会话
@@ -1250,7 +1264,8 @@ paths:
           $ref: '#/components/responses/NoticeIdOk'
     delete:
       tags: [Notice]
-      summary: 批量删除公告
+      summary: 批量删除公告（已发布需先撤回）
+      description: 已发布（status=1）公告不允许删除，返回 1023；草稿/已撤回/待发布可删除。
       x-permission: system:notice:delete
       requestBody:
         required: true
@@ -1277,7 +1292,8 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       tags: [Notice]
-      summary: 编辑公告
+      summary: 编辑公告（已发布需先撤回）
+      description: 仅草稿/已撤回/待发布可编辑；已发布（status=1）返回 1023，需先撤回。
       x-permission: system:notice:update
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -1307,7 +1323,10 @@ paths:
   /system/notices/{id}/publish:
     post:
       tags: [Notice]
-      summary: 发布公告
+      summary: 发布/重新发布公告
+      description: |
+        允许 0 草稿→1、2 已撤回→1（重新发布）、3 待发布→1（立即发布，清空定时时间）。
+        1 已发布再次发布返回 1016；重新发布更新 release_time、保留已读记录并重新推送 WS NOTICE。
       x-permission: system:notice:publish
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -1320,6 +1339,7 @@ paths:
     post:
       tags: [Notice]
       summary: 撤回公告
+      description: 仅已发布（1）可撤回为 2；其他状态返回 1016。
       x-permission: system:notice:revoke
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2117,7 +2137,7 @@ components:
           type: string
     PageQuery:
       type: object
-      description: 分页参数；`pageNum > 9999` 或 `pageSize > 100` 时返回 400（msg 为「请求参数不合法」，不返回字段级 errors）
+      description: 分页参数；`pageSize > 100` 返回 HTTP 400、`code=400`，并在 `data.errors` 给出字段级错误（`pageSize` 文案为「每页条数最大为 100」），`msg` 为「请求参数不合法」
       properties:
         pageNum: {type: integer, minimum: 1, maximum: 9999, default: 1}
         pageSize: {type: integer, minimum: 1, maximum: 100, default: 10}
@@ -2287,7 +2307,10 @@ components:
     Theme:
       type: object
       additionalProperties: true
-      description: 主题配置（颜色、暗色、灰色模式等键值），与 PUT /profile/theme 的 body 结构一致
+      description: 主题配置，当前结构为 {mode, colorPrimary}；服务端读取兼容旧 {dark, primaryColor} 并归一化为新结构，写入只持久化新结构（旧字段忽略）
+      properties:
+        mode: {type: string, enum: [light, dark, system], description: 主题模式；旧结构 dark=true 归一化为 dark，dark=false 归一化为 light}
+        colorPrimary: {type: string, description: 主色值（hex）；旧结构 primaryColor 由服务端映射到本字段}
     ThemeSave:
       type: object
       required: [theme]
@@ -2328,7 +2351,7 @@ components:
           items: {$ref: '#/components/schemas/ViewTab'}
         theme:
           $ref: '#/components/schemas/Theme'
-          description: 当前用户主题；未设置返回默认主题对象（v1.0.2 后端实现已对齐）
+          description: 当前用户主题；未设置返回默认主题对象；读取 `user_theme:{userId}` 时若为旧结构 `{dark,primaryColor}` 由服务端归一化为新结构后返回
         permissionVersion: {type: integer, format: int64}
         permissionUpdate: {type: boolean, description: 权限数据已变更，前端显示「数据更新」红点}
     User:
@@ -2634,7 +2657,7 @@ components:
         title: {type: string}
         type: {type: integer, description: 1 通知 / 2 公告}
         priority: {type: integer, description: 0 普通 / 1 重要 / 2 紧急}
-        status: {type: integer, description: 0 草稿 / 1 已发布 / 2 已撤回 / 3 待发布（定时）}
+        status: {type: integer, description: '0 草稿 / 1 已发布 / 2 已撤回 / 3 待发布（定时）；撤回后可从 2 重新发布到 1，非法迁移返回 1016，已发布编辑/删除返回 1023'}
         scheduledPublishTime: {type: string, format: date-time, description: 定时发布时间，status=3 时必填}
         scopeType: {type: integer, description: 0 全员 / 1 部门 / 2 角色 / 3 用户}
         targetIds:

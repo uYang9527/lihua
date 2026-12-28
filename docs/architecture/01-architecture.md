@@ -1,6 +1,6 @@
 # 01 技术选型与总体架构
 
-> 文档状态：v1.0.2（2026-12-28 联调校准，与契约 v1.0.2 同步）
+> 文档状态：v1.0.3（2026-12-28 联调遗留收口，与契约 v1.0.3 同步）
 > 适用工程：`lihua-next`（后端） / `lihua-web`（前端，重建）
 > 参考基线：`lihua` 3.1.0（后端单体）、`lihua-web` 3.1.1（Vue3 管理端）
 
@@ -238,7 +238,7 @@ flowchart LR
 2. 生成 `jti`，装配会话：用户、角色、权限集合、部门树、岗位、默认部门、`permissionVersion`；写 `login:session:{userId}:{jti}`（TTL = token 有效期）。
 3. 返回 `{token, expiresIn, mustChangePassword}`；前端存 token，调用 `GET /api/v1/profile` 拉取路由、按钮权限与主题。
 4. 每次请求：JWT 验签 → 校验 `jti` 会话存在 → 若 `pv` 落后当前版本，重新装配会话（权限热更新）→ 续期判断（剩余 < 15m 时响应头 `X-New-Token`）。
-5. 登出/强退：删除会话 + 递增 `tokenVersion`；改密、角色/菜单变更：递增受影响用户的 `permissionVersion`，WS 推送 `PERMISSION_CHANGED`。
+5. 登出/强退：删除会话 + 递增 `tokenVersion`；强退只删除管理员选中的 `cacheKey` 会话，若该用户仍有其他会话则不推送 `FORCE_LOGOUT`、不断开连接，仅当已无其他会话时才推送并以 4002 关闭 WS；改密、角色/菜单变更：递增受影响用户的 `permissionVersion`，WS 推送 `PERMISSION_CHANGED`。
 
 ### 6.2 权限装配与实时刷新
 
@@ -255,8 +255,9 @@ flowchart LR
 ### 6.4 公告发布与实时推送
 
 1. 保存草稿 → 发布 `POST /system/notices/{id}/publish`：状态置「已发布」、写发布人与时间、按受众（全员/部门/角色/用户）展开 `sys_notice_target`。
-2. 事务提交后（`TransactionSynchronization.afterCommit`）投递 WS 消息 `NOTICE` 给在线受众；离线用户靠 `GET /system/notices/inbox/unread-count` 拉取。
-3. 撤回：状态置「已撤回」，不再出现在用户收件箱，已读记录保留用于审计。
+2. 事务提交后（`TransactionSynchronization.afterCommit`）投递 WS 消息 `NOTICE` 给在线受众；离线用户靠 `GET /system/inbox/notices/unread-count` 拉取（WS 不补发历史消息）。
+3. 撤回：`1 已发布 → 2 已撤回`，不再出现在用户收件箱，已读记录保留用于审计。
+4. 重新发布：`2 已撤回 → 1 已发布`（也允许 `0/3 → 1`），更新 `releaseTime`、保留已读记录并重新推送 WS `NOTICE`；已发布状态不允许编辑/删除（1023），须先撤回；非法迁移返回 1016。
 
 ### 6.5 公告定时发布与平台内部定时
 
