@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: LiHua Next Admin API
-  version: 1.0.5
+  version: 1.1.0
   description: |
     新一代后台管理系统管理端接口契约（**v1.0.5 范围校正版**，2026-12-28；兼容 v1.0.0 冻结语义）。
 
@@ -13,6 +13,7 @@ info:
     - v1.0.3 收口：公告状态机（撤回可重发）、分页字段级错误、主题结构与兼容、强退仅删选中会话、任务入口外链说明。
     - v1.0.4 收口：已发布公告编辑/删除统一 1016；发布/撤回同态重复调用 200 幂等；字段级错误位于 `data` 本身。
     - v1.0.5 范围校正：**App 版本（`/system/app-versions/**` 与 5 个权限）移出本期契约**，保留 `sys_app_version` 表但未启用；字典刷新缓存改用独立权限 `system:dict:reload`（编辑仍用 `system:dict:update`）；补充旧主题 `sys_user.theme` 到 `user_theme:{userId}` 的一次性迁移说明（见 `x-legacy-migration`）。
+    - v1.1.0 小团队体验增量：新增全局搜索、共享文件（文件夹 + 对象级可见范围）、轻量待办、成员卡片、角色模板、列表视图偏好（本地）、工作台 summary 增量字段与 IM 分享深链；只增不改 v1.0.5 既有端点与表结构。
     - 契约变更流程见 docs/architecture/03-api-contract.md 第 11 节。
   contact:
     name: 架构组
@@ -54,6 +55,22 @@ x-legacy-migration:
     note: 只迁移 mode 与主色，布局/圆角/磨砂等其余外观项在新系统无对应字段，不迁移；旧库迁移仍属扩展点，脚本可独立执行
   appVersion:
     status: 未启用（表 sys_app_version 保留，本期不提供 REST 端点与权限）
+x-service-permissions:
+  todo: [system:todo:assign, system:todo:manage]
+  file: [system:file:manage]
+  note: '这三个权限不直接挂在 operation 上，由 Service 做行级/范围校验：assign 控制指派给他人，manage 控制跨用户查询与删除任意对象，file:manage 控制越范围管理'
+x-deeplink:
+  base: '前端同源路由，不使用自定义 scheme；格式 https://{host}/s/{type}/{id}?from={source}'
+  routes:
+    notice: '/system/notice/detail/{id}'
+    file: '/files?fileId={id}'
+    todo: '/todos?todoId={id}'
+    member: '/members?userId={id}'
+  redirect: '未登录先跳 /login?redirect=<同源相对路径>，登录后回跳；redirect 必须是站内相对路径，禁止外链'
+  rules:
+    - '深链与分享文案不携带 token、签名 URL、完整手机号；只带业务 id'
+    - '接收方打开时按自身权限重新校验，403 显示无权限页而不是空白'
+    - '对象已删除/撤回时展示“已删除/已撤回”占位，不暴露历史内容'
 tags:
   - name: Auth
     description: 登录、注册、验证码、会话
@@ -85,6 +102,14 @@ tags:
     description: 系统配置
   - name: Monitor
     description: 在线用户、缓存、服务监控
+  - name: Search
+    description: 全局搜索（v1.1）
+  - name: Directory
+    description: 成员通讯录与名片（v1.1）
+  - name: Todo
+    description: 轻量待办（v1.1）
+  - name: File
+    description: 共享文件与文件夹（v1.1）
 security:
   - bearerAuth: []
 paths:
@@ -1992,6 +2017,464 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/ServerInfoOk'
+  /system/role-templates:
+    get:
+      tags: [Role]
+      summary: 角色模板（v1.1，只读）
+      description: |
+        返回 admin/member/readonly 三个内置模板；每个模板给出 perms 与解析后的 menuIds。
+        模板只读，套用后仍需在角色页保存权限才生效；模板不包含 super_admin。
+      x-permission: system:role:read
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: '#/components/schemas/RoleTemplate'}}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /search:
+    get:
+      tags: [Search]
+      summary: 全局搜索（六类聚合，v1.1）
+      description: |
+        一次返回菜单、成员、角色、公告、文件、附件六类结果，按调用方权限裁剪；无权限的类别直接不返回。
+        小团队使用 LIKE 匹配即可；keyword 1–50 字符，limit 默认 5、最大 20。
+      x-permission: authenticated
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 50}
+        - name: types
+          in: query
+          required: false
+          description: 逗号分隔，缺省为全部有权限的类别
+          schema: {type: string}
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 20, default: 5}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/SearchResult'}
+  /system/directory/members:
+    get:
+      tags: [Directory]
+      summary: 成员卡片列表（v1.1）
+      description: |
+        登录且具备 `system:directory:read` 即可查看跨部门成员；无 `system:directory:contact` 时 phone 返回掩码。
+        数据范围与用户管理解耦，不要求 `system:user:read`。
+      x-permission: system:directory:read
+      parameters:
+        - name: keyword
+          in: query
+          schema: {type: string, maxLength: 50}
+        - name: deptId
+          in: query
+          schema: {type: string}
+        - name: pageNum
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 9999, default: 1}
+        - name: pageSize
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/DirectoryMemberPage'}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /system/directory/members/{userId}:
+    get:
+      tags: [Directory]
+      summary: 成员名片详情（v1.1）
+      x-permission: system:directory:read
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/DirectoryMemberDetail'}
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/directory/departments:
+    get:
+      tags: [Directory]
+      summary: 通讯录部门树（v1.1）
+      x-permission: system:directory:read
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: '#/components/schemas/DirectoryDept'}}
+  /system/directory/posts:
+    get:
+      tags: [Directory]
+      summary: 通讯录岗位选项（v1.1）
+      x-permission: system:directory:read
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: '#/components/schemas/DirectoryPost'}}
+  /system/directory/export:
+    get:
+      tags: [Directory]
+      summary: 导出通讯录（v1.1，仅含联系人，需二次确认并审计）
+      description: 需要 `system:directory:contact`；导出文件不含 token，手机号为完整值；操作写操作日志。
+      x-permission: system:directory:contact
+      parameters:
+        - name: keyword
+          in: query
+          schema: {type: string, maxLength: 50}
+        - name: deptId
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: Excel 文件流
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /system/todos/page:
+    post:
+      tags: [Todo]
+      summary: 待办分页（v1.1）
+      description: |
+        scope=mine 返回指派人或创建人为本人的待办；scope=all 需要 `system:todo:manage`；scope=created 只返回本人创建。
+        服务端按行级归属过滤，越权查询返回空集而不是 403。
+      x-permission: system:todo:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TodoQuery'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/TodoPage'}
+  /system/todos:
+    post:
+      tags: [Todo]
+      summary: 新建待办（v1.1）
+      description: 指派给他人需要 `system:todo:assign`；未指派时默认指派给自己。
+      x-permission: system:todo:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TodoSave'}
+      responses:
+        '200':
+          $ref: '#/components/responses/IdOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /system/todos/{id}:
+    get:
+      tags: [Todo]
+      summary: 待办详情（v1.1）
+      x-permission: system:todo:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/Todo'}
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Todo]
+      summary: 编辑待办（v1.1）
+      description: 仅创建人或 `system:todo:manage` 可编辑；已完成待办不允许改截止日，返回 1016。
+      x-permission: system:todo:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TodoSave'}
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Todo]
+      summary: 删除待办（v1.1）
+      description: 仅创建人或 `system:todo:manage` 可删除；指派人不能删除。
+      x-permission: system:todo:delete
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /system/todos/{id}/status:
+    patch:
+      tags: [Todo]
+      summary: 更新待办状态（v1.1）
+      description: 指派人与创建人均可更新；0 待办、1 进行中、2 已完成；完成时写入 completedTime。
+      x-permission: system:todo:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TodoStatusUpdate'}
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/files/folders/tree:
+    get:
+      tags: [File]
+      summary: 可见文件夹树（v1.1）
+      description: 只返回调用方可见范围与继承链允许的文件夹；includeRecycle=true 时同时返回回收站节点。
+      x-permission: system:file:read
+      parameters:
+        - name: includeRecycle
+          in: query
+          schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: '#/components/schemas/FileFolder'}}
+  /system/files/folders:
+    post:
+      tags: [File]
+      summary: 新建文件夹（v1.1）
+      description: 子文件夹可见范围不得宽于父级；inheritScope=true 时沿用父级有效范围。
+      x-permission: system:file:upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileFolderSave'}
+      responses:
+        '200':
+          $ref: '#/components/responses/IdOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /system/files/folders/{id}:
+    put:
+      tags: [File]
+      summary: 编辑文件夹（重命名/移动/调整范围，v1.1）
+      description: 调整范围后必须仍不宽于上级；移动时校验目标父级可见性与循环引用。
+      x-permission: system:file:update
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileFolderSave'}
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [File]
+      summary: 删除文件夹（逻辑删除，进回收站，v1.1）
+      description: 级联标记子文件夹与文件；30 天后由清理任务物理删除。
+      x-permission: system:file:delete
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /system/files/folders/{id}/restore:
+    post:
+      tags: [File]
+      summary: 恢复文件夹（v1.1）
+      x-permission: system:file:delete
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/files/page:
+    post:
+      tags: [File]
+      summary: 共享文件分页（v1.1）
+      description: 按文件夹与可见范围过滤；recycle=true 时返回回收站文件。
+      x-permission: system:file:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileQuery'}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/FilePage'}
+  /system/files:
+    post:
+      tags: [File]
+      summary: 登记共享文件（v1.1）
+      description: 复用 `/system/attachments` 的物理存储与秒传/分片；本接口只建立文件与文件夹的业务归属，不复制二进制。
+      x-permission: system:file:upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FileRegister'}
+      responses:
+        '200':
+          $ref: '#/components/responses/IdOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /system/files/{id}/download:
+    get:
+      tags: [File]
+      summary: 下载共享文件（v1.1）
+      description: 校验可见范围后返回短时签名地址或二进制流；无权限返回 403，不泄露对象是否存在。
+      x-permission: system:file:read
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 文件流
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/files/{id}:
+    delete:
+      tags: [File]
+      summary: 删除共享文件（逻辑删除，进回收站，v1.1）
+      x-permission: system:file:delete
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /system/files/{id}/restore:
+    post:
+      tags: [File]
+      summary: 恢复共享文件（v1.1）
+      x-permission: system:file:delete
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/EmptyOk'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /system/files/recent:
+    get:
+      tags: [File]
+      summary: 最近更新文件（v1.1）
+      x-permission: system:file:read
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 20, default: 5}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: {type: array, items: {$ref: '#/components/schemas/RecentFile'}}
 components:
   securitySchemes:
     bearerAuth:
@@ -3294,6 +3777,246 @@ components:
         latestNotices:
           type: array
           items: {$ref: '#/components/schemas/NoticeBrief'}
+        todos:
+          $ref: '#/components/schemas/DashboardTodos'
+        recentUpdates:
+          type: array
+          items: {$ref: '#/components/schemas/DashboardRecentUpdate'}
+          description: 按可见范围合并公告/文件/待办，最多 10 条
+    SearchItem:
+      type: object
+      required: [id, type, title]
+      properties:
+        id: {type: string}
+        type: {type: string, enum: [menu, user, role, notice, file, attachment]}
+        title: {type: string}
+        subtitle: {type: string}
+        path: {type: string, description: 前端站内路由，可直接用于深链}
+        extra: {type: object, additionalProperties: true}
+    SearchGroup:
+      type: object
+      required: [type, items]
+      properties:
+        type: {type: string, enum: [menu, user, role, notice, file, attachment]}
+        items: {type: array, items: {$ref: '#/components/schemas/SearchItem'}}
+        truncated: {type: boolean, description: 是否因 limit 被截断}
+    SearchResult:
+      type: object
+      required: [keyword, groups]
+      properties:
+        keyword: {type: string}
+        groups: {type: array, items: {$ref: '#/components/schemas/SearchGroup'}}
+    DirectoryMember:
+      type: object
+      required: [id, nickname, deptNames, phoneMasked]
+      properties:
+        id: {type: string}
+        username: {type: string}
+        nickname: {type: string}
+        deptNames: {type: array, items: {type: string}}
+        postNames: {type: array, items: {type: string}}
+        phone: {type: string, description: 无 system:directory:contact 时为掩码}
+        phoneMasked: {type: boolean}
+        email: {type: string}
+        status: {type: integer, description: 0 正常 / 1 停用}
+        avatar: {type: [string, 'null']}
+    DirectoryMemberDetail:
+      allOf:
+        - $ref: '#/components/schemas/DirectoryMember'
+        - type: object
+          properties:
+            depts: {type: array, items: {$ref: '#/components/schemas/DirectoryDept'}}
+            posts: {type: array, items: {$ref: '#/components/schemas/DirectoryPost'}}
+            joinedTime: {type: [string, 'null'], format: date-time}
+    DirectoryMemberPage:
+      allOf:
+        - $ref: '#/components/schemas/PageResult'
+        - type: object
+          properties:
+            records: {type: array, items: {$ref: '#/components/schemas/DirectoryMember'}}
+    DirectoryDept:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        parentId: {type: string}
+        children: {type: array, items: {$ref: '#/components/schemas/DirectoryDept'}}
+    DirectoryPost:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        code: {type: string}
+    RoleTemplate:
+      type: object
+      required: [code, name, perms, menuIds, nodeCount, builtin]
+      properties:
+        code: {type: string, enum: [admin, member, readonly]}
+        name: {type: string}
+        description: {type: string}
+        perms: {type: array, items: {type: string}}
+        menuIds: {type: array, items: {type: string}}
+        nodeCount: {type: integer}
+        builtin: {type: boolean}
+    Todo:
+      type: object
+      required: [id, title, assigneeId, creatorId, dueDate, status, priority, overdue]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        description: {type: string}
+        assigneeId: {type: string}
+        assigneeName: {type: string}
+        creatorId: {type: string}
+        creatorName: {type: string}
+        dueDate: {type: string, format: date}
+        status: {type: integer, description: 0 待办 / 1 进行中 / 2 已完成}
+        priority: {type: integer, description: 0 普通 / 1 重要 / 2 紧急}
+        relatedType: {type: [string, 'null'], description: notice/file/member 等业务关联}
+        relatedId: {type: [string, 'null']}
+        completedTime: {type: [string, 'null'], format: date-time}
+        overdue: {type: boolean, description: 未完成且 dueDate 早于今天}
+        createTime: {type: string, format: date-time}
+        updateTime: {type: string, format: date-time}
+    TodoBrief:
+      type: object
+      required: [id, title, dueDate, status, priority]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        dueDate: {type: string, format: date}
+        status: {type: integer}
+        priority: {type: integer}
+        overdue: {type: boolean}
+    TodoSave:
+      type: object
+      required: [title, dueDate]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        description: {type: string, maxLength: 1000}
+        assigneeId: {type: string, description: 缺省为当前用户；指派他人需要 system:todo:assign}
+        dueDate: {type: string, format: date}
+        priority: {type: integer, minimum: 0, maximum: 2, default: 0}
+        relatedType: {type: string, maxLength: 20}
+        relatedId: {type: string}
+    TodoQuery:
+      type: object
+      properties:
+        pageNum: {type: integer, minimum: 1, maximum: 9999, default: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100, default: 10}
+        scope: {type: string, enum: [mine, created, all], default: mine}
+        status: {type: integer, minimum: 0, maximum: 2}
+        keyword: {type: string, maxLength: 100}
+    TodoStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: {type: integer, minimum: 0, maximum: 2}
+    TodoPage:
+      allOf:
+        - $ref: '#/components/schemas/PageResult'
+        - type: object
+          properties:
+            records: {type: array, items: {$ref: '#/components/schemas/Todo'}}
+    DashboardTodos:
+      type: object
+      properties:
+        dueToday: {type: integer}
+        overdue: {type: integer}
+        items: {type: array, items: {$ref: '#/components/schemas/TodoBrief'}, description: 最多 5 条}
+    DashboardRecentUpdate:
+      type: object
+      required: [type, title, updateTime]
+      properties:
+        type: {type: string, enum: [notice, file, todo]}
+        title: {type: string}
+        path: {type: string}
+        updateTime: {type: string, format: date-time}
+    FileScope:
+      type: object
+      required: [scopeType, inheritScope]
+      properties:
+        scopeType: {type: integer, description: 0 全部 / 1 部门 / 2 角色 / 3 仅本人}
+        scopeId: {type: [string, 'null'], description: scopeType=1 为部门 id，=2 为角色 id}
+        inheritScope: {type: boolean}
+    FileFolder:
+      type: object
+      required: [id, name, scopeType, inheritScope]
+      properties:
+        id: {type: string}
+        parentId: {type: string}
+        name: {type: string}
+        path: {type: string}
+        ownerId: {type: string}
+        ownerName: {type: string}
+        scopeType: {type: integer}
+        scopeId: {type: [string, 'null']}
+        inheritScope: {type: boolean}
+        effectiveScope: {$ref: '#/components/schemas/FileScope'}
+        itemCount: {type: integer}
+        deletedTime: {type: [string, 'null'], format: date-time}
+        createTime: {type: string, format: date-time}
+        updateTime: {type: string, format: date-time}
+    FileFolderSave:
+      type: object
+      required: [name]
+      properties:
+        parentId: {type: string, default: '0'}
+        name: {type: string, minLength: 1, maxLength: 60}
+        scopeType: {type: integer, minimum: 0, maximum: 3, default: 0}
+        scopeId: {type: string}
+        inheritScope: {type: boolean, default: true}
+    FileItem:
+      type: object
+      required: [id, folderId, attachmentId, displayName, size]
+      properties:
+        id: {type: string}
+        folderId: {type: string}
+        folderName: {type: string}
+        attachmentId: {type: string}
+        displayName: {type: string}
+        size: {type: integer, format: int64}
+        contentType: {type: string}
+        uploaderId: {type: string}
+        uploaderName: {type: string}
+        downloadCount: {type: integer}
+        lastDownloadTime: {type: [string, 'null'], format: date-time}
+        deletedTime: {type: [string, 'null'], format: date-time}
+        createTime: {type: string, format: date-time}
+        updateTime: {type: string, format: date-time}
+    FileQuery:
+      type: object
+      properties:
+        pageNum: {type: integer, minimum: 1, maximum: 9999, default: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100, default: 10}
+        folderId: {type: string}
+        keyword: {type: string, maxLength: 100}
+        includeSubfolders: {type: boolean, default: false}
+        recycle: {type: boolean, default: false}
+    FileRegister:
+      type: object
+      required: [attachmentId, folderId]
+      properties:
+        attachmentId: {type: string}
+        folderId: {type: string}
+        displayName: {type: string, maxLength: 255}
+    FilePage:
+      allOf:
+        - $ref: '#/components/schemas/PageResult'
+        - type: object
+          properties:
+            records: {type: array, items: {$ref: '#/components/schemas/FileItem'}}
+    RecentFile:
+      type: object
+      required: [id, displayName, updateTime]
+      properties:
+        id: {type: string}
+        displayName: {type: string}
+        folderName: {type: string}
+        path: {type: string}
+        updateTime: {type: string, format: date-time}
     PreviewInfo:
       type: object
       required: [url, contentType]

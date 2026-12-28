@@ -113,8 +113,8 @@ lihua-next/
 │   ├── lihua-module-system/
 │   │   └── src/main/
 │   │       ├── java/com/lihua/module/system/
-│   │       │   ├── controller/              # AuthController、ProfileController、UserController...
-│   │       │   ├── service/ + service/impl/
+│   │       │   ├── controller/              # Auth/Profile/User…；v1.1 新增 TodoController、FileController、DirectoryController
+│   │       │   ├── service/ + service/impl/  # v1.1 新增 TodoService、FileService、DirectoryService
 │   │       │   ├── mapper/
 │   │       │   ├── entity/
 │   │       │   ├── model/dto|vo/
@@ -159,6 +159,7 @@ lihua-web/
     │   └── monitor/
     │       ├── logged-user.ts  cache.ts  server.ts
     ├── components/                     # 通用业务组件（dict-tag、user-select、attachment-upload、lock-screen…）
+    │                                   # v1.1 新增 search-palette、column-setting、member-card、todo-drawer
     ├── composables/                    # useTable、usePermission、useDict、useDownload
     ├── directives/
     │   └── perm.ts                     # v-perm="'system:user:create'"
@@ -178,6 +179,7 @@ lihua-web/
     │   ├── login/
     │   ├── dashboard/                  # 运营工作台（替代旧技术栈卡片首页）
     │   ├── system/{user,role,menu,dept,post,dict,notice,attachment,log,setting,profile}/
+    │   ├── todos/  files/  members/      # v1.1 我的待办、共享文件、成员
     │   ├── monitor/{logged-user,cache,server}/
     │   └── error/
     ├── App.vue

@@ -1,13 +1,14 @@
 -- ============================================================
 -- LiHua Next 管理端 V1 建库脚本
 -- 适用：MySQL 8.0.30+
--- 版本：v1.0.0（2026-12-27 基线；v1.0.1–v1.0.5 均无表结构变更）
+-- 版本：v1.0.0（2026-12-27 基线；v1.0.1–v1.0.5 无表结构变更；v1.1.0 增量 3 张协作表 + 角色/菜单种子）
 -- 约定：utf8mb4 / InnoDB / 无物理外键 / 雪花主键（bigint）
 -- 说明：本脚本为架构基线（V1），内置 MVP 所需菜单、权限、字典与配置；
 --       完整业务字典与演示数据在 V2 补齐。
 --       定时任务由外部 snail-job 管理，本库不建任务表。
 --       App 版本（sys_app_version）自 v1.0.5 起未启用：表保留，不提供端点与 system:app-version:* 权限。
 --       旧主题迁移见 etl/legacy-user-theme-v1.0.5.sql（sys_user.theme -> sys_setting.user_theme:{userId}）。
+--       v1.1.0 新增 sys_todo / sys_file_folder / sys_file_item；Flyway 升级脚本见 flyway/V3__team_collab.sql。
 --       结构演进由 Flyway 管理，已执行脚本禁止修改。
 -- ============================================================
 
@@ -411,6 +412,75 @@ CREATE TABLE `sys_view_tab` (
 -- 13. App 版本（P1）
 -- ------------------------------------------------------------
 -- App 版本表：v1.0.5 起未启用（仅保留结构，后续扩展再恢复端点/权限/页面）
+CREATE TABLE `sys_todo` (
+  `id` bigint NOT NULL COMMENT '主键（雪花）',
+  `title` varchar(200) NOT NULL COMMENT '标题',
+  `description` varchar(1000) DEFAULT NULL COMMENT '描述',
+  `assignee_id` bigint NOT NULL COMMENT '指派人',
+  `creator_id` bigint NOT NULL COMMENT '创建人',
+  `due_date` date NOT NULL COMMENT '截止日',
+  `status` tinyint NOT NULL DEFAULT 0 COMMENT '0待办 1进行中 2已完成',
+  `priority` tinyint NOT NULL DEFAULT 0 COMMENT '0普通 1重要 2紧急',
+  `related_type` varchar(20) DEFAULT NULL COMMENT '关联类型 notice/file/member',
+  `related_id` bigint DEFAULT NULL COMMENT '关联业务id',
+  `completed_time` datetime(3) DEFAULT NULL COMMENT '完成时间',
+  `create_by` bigint DEFAULT NULL,
+  `create_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `update_by` bigint DEFAULT NULL,
+  `update_time` datetime(3) DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `del_flag` tinyint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_assignee_status` (`assignee_id`, `status`),
+  KEY `idx_creator` (`creator_id`),
+  KEY `idx_due` (`due_date`, `status`),
+  KEY `idx_related` (`related_type`, `related_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='轻量待办';
+
+CREATE TABLE `sys_file_folder` (
+  `id` bigint NOT NULL COMMENT '主键（雪花）',
+  `parent_id` bigint NOT NULL DEFAULT 0 COMMENT '父级id，根为0',
+  `name` varchar(60) NOT NULL COMMENT '文件夹名称',
+  `path` varchar(500) NOT NULL COMMENT '物化路径 /1/12/',
+  `owner_id` bigint NOT NULL COMMENT '创建人',
+  `scope_type` tinyint NOT NULL DEFAULT 0 COMMENT '0全部 1部门 2角色 3仅本人',
+  `scope_id` bigint DEFAULT NULL COMMENT '部门/角色id',
+  `inherit_scope` tinyint NOT NULL DEFAULT 1 COMMENT '1继承父级有效范围',
+  `sort` int NOT NULL DEFAULT 1 COMMENT '同级排序',
+  `deleted_time` datetime(3) DEFAULT NULL COMMENT '进回收站时间',
+  `create_by` bigint DEFAULT NULL,
+  `create_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `update_by` bigint DEFAULT NULL,
+  `update_time` datetime(3) DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `del_flag` tinyint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_parent_id` (`parent_id`),
+  KEY `idx_path` (`path`(191)),
+  KEY `idx_owner_id` (`owner_id`),
+  KEY `idx_scope` (`scope_type`, `scope_id`),
+  KEY `idx_del_time` (`del_flag`, `deleted_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='共享文件夹';
+
+CREATE TABLE `sys_file_item` (
+  `id` bigint NOT NULL COMMENT '主键（雪花）',
+  `folder_id` bigint NOT NULL COMMENT '所属文件夹',
+  `attachment_id` bigint NOT NULL COMMENT '引用 sys_attachment.id',
+  `display_name` varchar(255) NOT NULL COMMENT '展示名',
+  `uploader_id` bigint NOT NULL COMMENT '上传人',
+  `download_count` int NOT NULL DEFAULT 0 COMMENT '下载次数',
+  `last_download_time` datetime(3) DEFAULT NULL COMMENT '最近下载时间',
+  `deleted_time` datetime(3) DEFAULT NULL COMMENT '进回收站时间',
+  `create_by` bigint DEFAULT NULL,
+  `create_time` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `update_by` bigint DEFAULT NULL,
+  `update_time` datetime(3) DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(3),
+  `del_flag` tinyint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_folder_time` (`folder_id`, `update_time`),
+  KEY `idx_attachment_id` (`attachment_id`),
+  KEY `idx_uploader_id` (`uploader_id`),
+  KEY `idx_del_time` (`del_flag`, `deleted_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='共享文件业务归属';
+
 CREATE TABLE `sys_app_version` (
   `id` bigint NOT NULL,
   `version_name` varchar(20) NOT NULL,
@@ -443,7 +513,10 @@ INSERT INTO `sys_dept` (`id`, `parent_id`, `path`, `name`, `code`, `sort`, `stat
 
 -- 角色
 INSERT INTO `sys_role` (`id`, `name`, `code`, `status`, `remark`) VALUES
-  (1, '超级管理员', 'super_admin', 0, '拥有全部权限，权限装配时取全量 perms');
+  (1, '超级管理员', 'super_admin', 0, '拥有全部权限，权限装配时取全量 perms'),
+  (9001, '管理员', 'admin', 0, 'v1.1 角色模板：除超级管理员外的管理角色'),
+  (9002, '普通成员', 'member', 0, 'v1.1 角色模板：待办、共享文件、成员卡片、公告'),
+  (9003, '只读', 'readonly', 0, 'v1.1 角色模板：只读待办/文件/成员/公告');
 
 -- 用户：admin / 123456（BCrypt），首次登录强制改密
 INSERT INTO `sys_user` (`id`, `username`, `password`, `nickname`, `status`, `register_type`, `remark`) VALUES
@@ -523,13 +596,50 @@ INSERT INTO `sys_menu` (`id`, `parent_id`, `label`, `menu_type`, `router_path`, 
   (2202, 2200, '缓存删除', 'button', NULL, NULL, NULL, 0, 0, 'monitor:cache:delete', 2),
   (2300, 2000, '服务监控', 'page', '/monitor/server', 'monitor/server/index', 'CloudServerOutlined', 0, 0, NULL, 3),
   (2301, 2300, '服务查询', 'button', NULL, NULL, NULL, 0, 0, 'monitor:server:read', 1),
-  (2400, 2000, '定时任务', 'link', '/monitor/job', NULL, 'FieldTimeOutlined', 0, 0, NULL, 4);
+  (2400, 2000, '定时任务', 'link', '/monitor/job', NULL, 'FieldTimeOutlined', 0, 0, NULL, 4),
+  (3000, 0, '我的待办', 'page', '/todos', 'todo/index', 'CheckSquareOutlined', 0, 0, NULL, 3),
+  (3001, 3000, '查询待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:read', 1),
+  (3002, 3000, '新建待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:create', 2),
+  (3003, 3000, '编辑待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:update', 3),
+  (3004, 3000, '删除待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:delete', 4),
+  (3005, 3000, '指派他人', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:assign', 5),
+  (3006, 3000, '管理全部待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:manage', 6),
+  (3100, 0, '共享文件', 'page', '/files', 'file/index', 'FolderOpenOutlined', 0, 0, NULL, 4),
+  (3101, 3100, '查询文件', 'button', NULL, NULL, NULL, 0, 0, 'system:file:read', 1),
+  (3102, 3100, '上传文件/新建文件夹', 'button', NULL, NULL, NULL, 0, 0, 'system:file:upload', 2),
+  (3103, 3100, '编辑/移动', 'button', NULL, NULL, NULL, 0, 0, 'system:file:update', 3),
+  (3104, 3100, '删除/恢复', 'button', NULL, NULL, NULL, 0, 0, 'system:file:delete', 4),
+  (3105, 3100, '管理全部文件', 'button', NULL, NULL, NULL, 0, 0, 'system:file:manage', 5),
+  (3200, 0, '成员', 'page', '/members', 'directory/index', 'TeamOutlined', 0, 0, NULL, 5),
+  (3201, 3200, '查看成员', 'button', NULL, NULL, NULL, 0, 0, 'system:directory:read', 1),
+  (3202, 3200, '查看完整手机号/导出', 'button', NULL, NULL, NULL, 0, 0, 'system:directory:contact', 2);
 
 UPDATE `sys_menu` SET `link_path` = 'http://localhost:8081/snail-job-admin', `link_open_type` = 'new-page' WHERE `id` = 2400;
 
 -- 超级管理员默认拥有全部菜单（权限装配仍以全量 perms 为准，此处保证菜单树一致）
 INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
 SELECT 1, `id` FROM `sys_menu`;
+
+-- v1.1 角色模板默认菜单授权（按角色编码解析，避免硬编码角色 id）
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT r.`id`, m.`id` FROM `sys_role` r JOIN `sys_menu` m ON 1=1
+WHERE r.`code` = 'admin';
+
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT r.`id`, m.`id` FROM `sys_role` r JOIN `sys_menu` m ON 1=1
+WHERE r.`code` = 'member'
+  AND (m.`id` = 1000
+       OR m.`router_path` IN ('/todos', '/files', '/members', '/system/notice')
+       OR m.`perms` IN ('system:todo:read', 'system:todo:create', 'system:todo:update', 'system:todo:assign',
+                        'system:file:read', 'system:file:upload', 'system:directory:read', 'system:notice:read'));
+
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT r.`id`, m.`id` FROM `sys_role` r JOIN `sys_menu` m ON 1=1
+WHERE r.`code` = 'readonly'
+  AND (m.`id` = 1000
+       OR m.`router_path` IN ('/todos', '/files', '/members', '/system/notice')
+       OR m.`perms` IN ('system:todo:read', 'system:file:read', 'system:directory:read', 'system:notice:read'));
+
 
 -- 字典类型
 INSERT INTO `sys_dict_type` (`id`, `name`, `code`, `type`, `business_domain`, `status`) VALUES

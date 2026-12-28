@@ -1,7 +1,7 @@
 # 04 数据模型与建库方案
 
 > 权威 DDL：[schema.sql](./schema.sql)（MySQL 8.0+，单库 `lihua_next`）
-> 文档状态：v1.0.5（2026-12-28 范围校正，无表结构变更；新增旧主题迁移脚本）
+> 文档状态：v1.1.0（2026-12-28 小团队体验增量；新增 3 张协作表与 Flyway V3）
 > 本文说明设计规范、表职责、索引与演进策略；字段级定义以 DDL 为准。
 
 ## 1. 设计规范
@@ -42,6 +42,13 @@ erDiagram
   SYS_USER ||--o{ SYS_USER_NOTICE : ""
   SYS_USER ||--o{ SYS_VIEW_TAB : ""
   SYS_MENU ||--o{ SYS_VIEW_TAB : ""
+  SYS_USER ||--o{ SYS_TODO : "assignee"
+  SYS_USER ||--o{ SYS_TODO : "creator"
+  SYS_FILE_FOLDER ||--o{ SYS_FILE_FOLDER : "parent_id"
+  SYS_USER ||--o{ SYS_FILE_FOLDER : "owner"
+  SYS_FILE_FOLDER ||--o{ SYS_FILE_ITEM : ""
+  SYS_ATTACHMENT ||--o{ SYS_FILE_ITEM : "attachment_id"
+  SYS_USER ||--o{ SYS_FILE_ITEM : "uploader"
 ```
 
 ## 3. 表清单与职责
@@ -68,8 +75,12 @@ erDiagram
 | 18 | `sys_operate_log` | 操作审计（含 traceId、耗时） | `idx_create_time`、`idx_username`、`idx_trace_id` |
 | 19 | `sys_view_tab` | 多标签固定/收藏 | PK(`user_id`,`menu_id`) |
 | 20 | `sys_app_version` | App 版本（v1.0.5 起未启用，后续扩展） | `uk_platform_version` |
+| 21 | `sys_todo` | 轻量待办（指派人/创建人/截止日/三态） | `idx_assignee_status`、`idx_creator`、`idx_due`、`idx_related` |
+| 22 | `sys_file_folder` | 共享文件夹（物化路径 + 单范围继承 + 回收站） | `idx_parent_id`、`idx_path(191)`、`idx_owner_id`、`idx_scope`、`idx_del_time` |
+| 23 | `sys_file_item` | 共享文件业务归属（复用 `sys_attachment` 物理存储） | `idx_folder_time`、`idx_attachment_id`、`idx_uploader_id`、`idx_del_time` |
 
 > 定时任务管理沿用 snail-job，**不建 `sys_job` / `sys_job_log`**；公告到点发布与日志清理属于平台内部定时，无独立表。
+> `sys_file_scope`（多范围）与 `sys_user_view`（跨设备筛选）为 P1 预留，**v1.1 不创建**，结构见 4.11。
 
 ## 4. 关键设计说明
 
@@ -154,6 +165,70 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 - 平台内部定时用 Spring `TaskScheduler`，清单固定在代码：公告到点发布（每分钟）、操作/登录日志保留清理（每日）、附件过期分片清理（每日）。不建任务表，执行记录只进应用日志。
 - 公告发布用条件更新保证幂等；清理任务按主键分页批量删除，避免长事务与锁表。
 
+### 4.9 轻量待办（`sys_todo`，v1.1）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | bigint | 雪花主键 |
+| `title` | varchar(200) | 必填 |
+| `description` | varchar(1000) | 可空 |
+| `assignee_id` | bigint | 指派人，必填；默认当前用户 |
+| `creator_id` | bigint | 创建人，必填 |
+| `due_date` | date | 截止日，必填 |
+| `status` | tinyint | 0 待办 / 1 进行中 / 2 已完成 |
+| `priority` | tinyint | 0 普通 / 1 重要 / 2 紧急 |
+| `related_type` / `related_id` | varchar(20) / bigint | 可选业务关联（notice/file/member） |
+| `completed_time` | datetime(3) | 完成时间，可空 |
+| 审计/逻辑删除 | — | `create_by/create_time/update_by/update_time/del_flag` |
+
+- 索引：`idx_assignee_status(assignee_id,status)`、`idx_creator(creator_id)`、`idx_due(due_date,status)`、`idx_related(related_type,related_id)`。
+- `overdue` 不落库，查询时按 `due_date < CURDATE() AND status <> 2` 计算。
+- 行级规则：指派人/创建人/`manage`；`scope=all` 与删除任意对象必须 `manage`。
+
+### 4.10 共享文件域（`sys_file_folder` + `sys_file_item`，v1.1）
+
+`sys_file_folder`：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | bigint | 雪花主键 |
+| `parent_id` | bigint | 0 为根 |
+| `name` | varchar(60) | 同父级下不重名（服务层校验） |
+| `path` | varchar(500) | 物化路径 `/1/12/`，用于子树查询 |
+| `owner_id` | bigint | 创建人 |
+| `scope_type` | tinyint | 0 全部 / 1 部门 / 2 角色 / 3 仅本人 |
+| `scope_id` | bigint | 部门/角色 id，可空 |
+| `inherit_scope` | tinyint | 1 继承父级有效范围 |
+| `sort` | int | 同级排序 |
+| `deleted_time` | datetime(3) | 进回收站时间，可空 |
+| 审计/逻辑删除 | — | 同上 |
+
+`sys_file_item`：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | bigint | 雪花主键 |
+| `folder_id` | bigint | 所属文件夹 |
+| `attachment_id` | bigint | 引用 `sys_attachment.id`，不复制二进制 |
+| `display_name` | varchar(255) | 展示名，可改 |
+| `uploader_id` | bigint | 上传人 |
+| `download_count` | int | 下载次数 |
+| `last_download_time` | datetime(3) | 最近下载时间 |
+| `deleted_time` | datetime(3) | 进回收站时间，可空 |
+| 审计/逻辑删除 | — | 同上 |
+
+- 索引：`sys_file_folder` 用 `idx_parent_id`、`idx_path(191)`、`idx_owner_id`、`idx_scope(scope_type,scope_id)`、`idx_del_time(del_flag,deleted_time)`；`sys_file_item` 用 `idx_folder_time(folder_id,update_time)`、`idx_attachment_id`、`idx_uploader_id`、`idx_del_time(del_flag,deleted_time)`。
+- 可见范围单范围 + 继承，收窄规则见 03 文档 6.16；违反返回 1024。
+- 回收站保留 30 天，靠 `del_flag + deleted_time` 标记；不提供彻底删除端点，由平台清理任务物理删除。
+- 无物理外键；`folder_id`、`attachment_id`、`uploader_id` 为逻辑引用。
+
+### 4.11 P1 预留表（v1.1 不创建）
+
+| 表 | 结构 | 触发条件 |
+| --- | --- | --- |
+| `sys_file_scope` | PK(`folder_id`,`scope_type`,`scope_id`)；`idx_scope(scope_type,scope_id)`；`create_time` | 出现“一个文件给多个部门/角色”需求时启用，届时生产环境与 schema.sql 同步加表 |
+| `sys_user_view` | PK(`user_id`,`view_type`,`menu_id`)；`value_json` JSON；`update_time` | 常用筛选/列设置需要跨设备同步时启用；首版本地 localStorage |
+
 ## 5. 建库脚本与版本管理
 
 - `schema.sql` 为 **V1 基线**：建库、建表、基础种子（管理员、超级管理员角色、最小菜单树、字典、配置）。
@@ -162,6 +237,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
   - `V1__init.sql` 即本文 DDL，后续变更只追加新版本，不改历史脚本；
   - 生产执行前用 `flyway:info` 核对，禁止手工改已执行脚本（校验和不一致会阻断）。
 - 种子数据与结构脚本分离：`V1` 保证「能登录、能进首页、能管理用户/角色/菜单」，并内置产品页面菜单与核心字典（与 03 文档权限清单一致）；`V2__seed.sql` 用于补充业务字典、演示公告/附件等示例数据。
+- **v1.1 新增 `V3__team_collab.sql`**：创建 `sys_todo`、`sys_file_folder`、`sys_file_item`，并写入 `admin/member/readonly` 三个角色、3 个页面菜单、13 个按钮权限及角色菜单授权；`schema.sql` 已同步为合并基线（新库直接建全量表）。已执行 V1/V2 的环境只跑 V3。
 
 ## 6. 初始化账号
 

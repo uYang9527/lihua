@@ -1,6 +1,6 @@
 # 03 接口契约
 
-> 契约版本：**v1.0.5（2026-12-28 范围校正版，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.5`）
+> 契约版本：**v1.1.0（2026-12-28 小团队体验增量，兼容 v1.0.5）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.1.0`）
 > 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1，联调差异裁决见 1.2、1.4、1.5。
 > 冻结后新增走「只增不改」，破坏性变更走第 11 节流程；移动端 `/app/**`、数据级（部门）权限、旧库迁移仍为扩展点，不纳入 v1.x。
 
@@ -61,7 +61,7 @@
 | C2 | 权限变更后的刷新口径 | 前端收到 WS `PERMISSION_CHANGED` 或点击「数据更新」后调用 `POST /auth/reload`（对应原型 `system/auth/reloadData`）；服务端按库重新装配会话并**返回最新 `AuthProfile`**；前端替换 user/permission store、重建动态路由、清理失效标签；**不退出登录、不更换 token**（剩余有效期 < 15m 时响应头照常续期），`permissionUpdate` 复位。 |
 | C3 | 工作台聚合接口 | 新增 `GET /dashboard/summary?trendDays=7`，一次返回统计卡片、登录趋势、最新公告、最近登录，替代原型用 `user/page` + `log/login/page` + `loggedUser` + `notice/unread/count` 四请求拼装；`recentLogins` 仅在调用方有 `system:log:read` 时返回，否则 `[]`。 |
 | C4 | 公告定时发布 | 支持。`NoticeSave.scheduledPublishTime` 传入即进入 `status=3 待发布`；平台内部调度每 60 秒扫描 `status=3 AND scheduled_publish_time <= now()`，以条件更新置为已发布并写 `release_time`，提交后 WS 推送。不依赖 snail-job，无需在外部调度中心配置。 |
-| C5 | perms 命名补齐 | 全量 51 个（MVP；App 版本 5 个已于 v1.0.5 移出本期），见 5.1；动作词表固定 kebab-case。原型文案映射：`resetPwd`→`reset-password`、`forceLogout`→`force-logout`、`assignMenu`→`assign-menu`、`assignUser`→`assign-user`。菜单按钮种子按词表生成。 |
+| C5 | perms 命名补齐 | v1.0.5 为 51 个，v1.1 新增 13 个至 64 个（App 版本 5 个已于 v1.0.5 移出本期），见 5.1；动作词表固定 kebab-case。原型文案映射：`resetPwd`→`reset-password`、`forceLogout`→`force-logout`、`assignMenu`→`assign-menu`、`assignUser`→`assign-user`。菜单按钮种子按词表生成。 |
 | C6 | 附件分片与签名有效期 | 普通上传单文件 ≤100MB；分片固定 5MB（可配 1–20MB），单文件 ≤2GB、分片数 ≤400；私密签名 URL 默认 3600 秒、最小 60 秒、最大 30 天；在线预览短链默认 600 秒；公开附件 `path=` 链接长期有效但校验行级 `isPublic`。 |
 
 ## 1.2 联调差异裁决（v1.0.1）
@@ -123,6 +123,26 @@
 | 2 | App 版本在契约中仍有端点与权限，但实现未落地 | **移出本期契约**：删除 `/system/app-versions/**` 5 个路径（7 个 operation）与 5 个 `system:app-version:*` 权限；`sys_app_version` 表保留但标注“未启用”，后续升版再恢复 | 前端不生成、不调用该域；后端无改动（本就没有 Controller）；数据表保留避免未来加表 |
 | 3 | 旧主题未给出可执行迁移方案 | **补充 ETL**：从旧 `sys_user.theme`（全量外观 JSON）抽取 `mode`/`colorPrimary` 写入 `sys_setting.user_theme:{userId}`；旧数据未存 `themeMode` 时 mode 默认 `light`，仅迁移主色与模式，布局等其余项不迁移；脚本见 [etl/legacy-user-theme-v1.0.5.sql](./etl/legacy-user-theme-v1.0.5.sql) | 后端无需改代码；迁移由 DBA 一次性执行，幂等可重跑；旧库迁移仍属扩展点 |
 | 4 | 各仓库存放的契约副本版本不一 | **以共享目录为权威**：`/home/trae/lihua-next/architecture/`（v1.0.5）；`backend/docs/architecture` 与 `web/openapi.yaml` 仅是历史快照，联调前必须替换为 v1.0.5 或删除 | 前端 `gen:api` 应指向 v1.0.5 文件；避免按旧快照生成 App 版本类型或 `data.errors` |
+
+### 1.8 小团队体验裁决（v1.1.0，V1.1-C1 ~ C9）
+
+| 编号 | 裁决 | 落地方式 |
+| --- | --- | --- |
+| V1.1-C1 | **新增 `/system/directory/**`，不复用 `/system/users/options`**；读接口要求 `system:directory:read`，完整手机号另需 `system:directory:contact` | 目录数据与用户管理解耦，不要求 `system:user:read`；旧角色需用 role 模板或手工授权后才看到成员入口（与设计 8.5 一致） |
+| V1.1-C2 | **复用 `sys_attachment` 物理存储、秒传与分片**，只新增业务归属表 | `sys_file_item.attachment_id` 引用附件；不修改 `sys_attachment` 任何字段 |
+| V1.1-C3 | **本期单范围 + 继承**；不建 `sys_file_scope` | 子文件夹/文件可沿用父级有效范围，或收窄；多范围（一个对象给多个部门/角色）留 P1，届时再加表 |
+| V1.1-C4 | **待办行级权限：指派人/创建人/`manage`；服务端过滤** | `scope=all` 需要 `system:todo:manage`；删除仅创建人或 manage；指派他人需要 `system:todo:assign`；越权查询返回空集 |
+| V1.1-C5 | **扩展 `/dashboard/summary`，不拆接口** | 新增可选 `todos` 与 `recentUpdates`；旧客户端忽略未知字段，旧字段与 required 不变 |
+| V1.1-C6 | **新增 `GET /search`**，六类聚合；小团队用 LIKE 可接受 | 按权限裁剪类别；keyword 1–50，limit 默认 5；不做拼音/分词，留 P1 |
+| V1.1-C7 | **后端提供只读角色模板** | `GET /system/role-templates`，复用 `system:role:read`；模板编码 `admin/member/readonly`（与既有 `super_admin` 同为无前缀风格，不采用 `ROLE_*`） |
+| V1.1-C8 | **日志摘要先由前端映射，v1.1 不改契约字段** | 不新增 VO 字段或列；若前端无法稳定映射，v1.2 再加可空字段 |
+| V1.1-C9 | **常用筛选/列设置首版本地存储**，不建 `sys_user_view`、不提供接口 | localStorage 带版本号；跨设备同步留 P1，届时按 04 文档预留结构再加表 |
+
+补充裁决：
+
+- **待办权限比设计建议多 2 个**：为保证 v1.0.5 C1「写操作必须 perms」，新增 `system:todo:update`、`system:todo:delete`；`assign/manage` 仍作为服务级能力。
+- **成员卡片不引入数据级权限**：只按角色 + `system:directory:contact` 字段脱敏；部门数据范围仅用于共享文件，不用于通讯录。
+- **版本号采用 v1.1.0**（用户口径），设计文档 §8.7 的 v1.2 不再使用。
 
 ## 2. 鉴权与会话
 
@@ -238,6 +258,7 @@
 | 1020 | 409 | 任务正在执行 | 手动触发 |
 | 1021 | 403 | 一次性令牌无效或已使用 | 高风险操作 |
 | 1022 | 400 | 定时发布时间必须晚于当前时间 | 公告定时发布 |
+| 1024 | 409 | 共享文件可见范围不能宽于上级 | 新建/移动文件夹、调整文件范围 |
 
 > `1023`（公告已发布，请先撤回）于 v1.0.3 引入、从未被实现使用，**v1.0.4 废止**；已发布公告编辑/删除统一走 `1016`，文案固定「已发布公告不允许编辑/删除，请先撤回」。错误码表不保留空号复用。
 
@@ -274,11 +295,14 @@
 | 附件 | `system:attachment:read` / `upload` / `delete` | 业务组件上传需 `upload` |
 | 日志 | `system:log:read` / `delete` / `export` | 操作日志与登录日志共用 |
 | 设置 | `system:setting:read` / `update` | |
+| 待办（v1.1） | `system:todo:read` / `create` / `update` / `delete` / `assign` / `manage` | `assign`、`manage` 为服务级校验 |
+| 共享文件（v1.1） | `system:file:read` / `upload` / `update` / `delete` / `manage` | `manage` 为服务级校验 |
+| 通讯录（v1.1） | `system:directory:read` / `contact` | `contact` 控制完整手机号与导出 |
 | 在线用户 | `monitor:logged-user:read` / `monitor:logged-user:force-logout` | |
 | 缓存 | `monitor:cache:read` / `monitor:cache:delete` | |
 | 服务 | `monitor:server:read` | |
 
-统计：全量 51 个（system 46 + monitor 5），与 `openapi.yaml` 的 `x-permission` 集合一致。v1.0.5 起 App 版本 5 个权限移出本期，`sys_app_version` 表保留但未启用。
+统计：全量 **64 个**（system 59 + monitor 5；v1.1 新增 13 个）。其中 61 个直接出现在 `openapi.yaml` 的 `x-permission`，3 个为服务级权限（`system:todo:assign`、`system:todo:manage`、`system:file:manage`），列于 `x-service-permissions`。v1.0.5 起 App 版本 5 个权限移出本期，`sys_app_version` 表保留但未启用。
 
 说明：字典数据读取、当前用户信息、个人中心、多标签、通知收件箱、工作台聚合、我的登录设备不需要权限标识（登录即可）。定时任务管理沿用 snail-job 外链，**不定义 `monitor:job:*` 权限**；App 版本不定义 `system:app-version:*` 权限。
 
@@ -506,6 +530,90 @@
 | GET | `/v3/api-docs` | 内网 | OpenAPI 文档 |
 | GET | `/swagger-ui/index.html` | 内网 | 调试界面（生产默认关闭） |
 
+### 6.13 全局搜索（v1.1）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/search` | `authenticated` | `keyword` 1–50、`types` 逗号分隔、`limit` 1–20（默认 5） |
+
+- 六类：`menu`、`user`、`role`、`notice`、`file`、`attachment`；**按权限裁剪类别**，无权限的类别不返回，不报 403。
+- 裁剪规则：菜单取当前会话路由；成员需 `system:directory:read`；角色需 `system:role:read`；公告只搜当前用户可见且已发布的；文件需 `system:file:read` 且按可见范围过滤；附件需 `system:attachment:read`。
+- 匹配方式：`LIKE '%keyword%'`，大小写不敏感；不做拼音、分词与纠错（P1）。
+- 返回结构：`{keyword, groups:[{type, items:[{id,type,title,subtitle,path,extra}], truncated}]}`；`path` 为站内路由，可直接用于深链。
+
+### 6.14 通讯录与成员卡片（v1.1）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/system/directory/members` | `system:directory:read` | 跨部门成员列表，支持 keyword/deptId/pageNum/pageSize |
+| GET | `/system/directory/members/{userId}` | `system:directory:read` | 名片详情（部门、岗位、加入时间） |
+| GET | `/system/directory/departments` | `system:directory:read` | 部门树 |
+| GET | `/system/directory/posts` | `system:directory:read` | 岗位选项 |
+| GET | `/system/directory/export` | `system:directory:contact` | 导出通讯录，二次确认 + 操作日志 |
+
+- **不引入数据级权限**：通讯录不受部门数据范围限制；仅按角色控制入口。
+- 手机号：无 `system:directory:contact` 返回掩码并置 `phoneMasked=true`；导出必须同时具备 `contact` 与 `read`（服务端双校验）。
+- 成员卡片与分享文案不得包含 token、完整手机号；分享只带 `userId`。
+- 与用户管理解耦：不要求 `system:user:read`，也不复用用户分页接口。
+
+### 6.15 轻量待办（v1.1）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/system/todos/page` | `system:todo:read` | `scope=mine/created/all`，`all` 需 `manage` |
+| GET | `/system/todos/{id}` | `system:todo:read` | 详情（非归属人返回 404/403，按安全策略） |
+| POST | `/system/todos` | `system:todo:create` | 指派他人需 `system:todo:assign`，否则只能指派自己 |
+| PUT | `/system/todos/{id}` | `system:todo:update` | 仅创建人或 `manage`；已完成不可改截止日（1016） |
+| PATCH | `/system/todos/{id}/status` | `system:todo:update` | 指派人与创建人均可；0 待办 / 1 进行中 / 2 已完成 |
+| DELETE | `/system/todos/{id}` | `system:todo:delete` | 仅创建人或 `manage`；指派人不能删除 |
+
+- 行级规则由 Service 统一实现：`assigneeId`、`creatorId`、`manage` 三者判定；`scope=all` 与删除任意对象必须 `manage`。
+- 状态机：`0 → 1 → 2`，允许 `1 → 0` 回退；完成写 `completedTime`；已完成改截止日返回 1016。
+- `overdue` 由服务端按 `dueDate < 今天 && status != 2` 计算，不落库。
+- 本期不做评论、子任务、提醒；工作台只取最多 5 条。
+
+### 6.16 共享文件区（v1.1）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/system/files/folders/tree` | `system:file:read` | 可见文件夹树，`includeRecycle` 可选 |
+| POST | `/system/files/folders` | `system:file:upload` | 新建文件夹 |
+| PUT | `/system/files/folders/{id}` | `system:file:update` | 重命名/移动/调整范围 |
+| DELETE | `/system/files/folders/{id}` | `system:file:delete` | 逻辑删除，级联子节点进回收站 |
+| POST | `/system/files/folders/{id}/restore` | `system:file:delete` | 从回收站恢复 |
+| POST | `/system/files/page` | `system:file:read` | 文件分页，`recycle=true` 查回收站 |
+| POST | `/system/files` | `system:file:upload` | 登记文件归属，复用附件存储 |
+| GET | `/system/files/{id}/download` | `system:file:read` | 校验范围后返回文件流/短链 |
+| DELETE | `/system/files/{id}` | `system:file:delete` | 逻辑删除进回收站 |
+| POST | `/system/files/{id}/restore` | `system:file:delete` | 恢复文件 |
+| GET | `/system/files/recent` | `system:file:read` | 最近更新，`limit` 1–20（默认 5） |
+
+**可见范围（单范围 + 继承）**
+
+| scopeType | 含义 | scopeId |
+| --- | --- | --- |
+| 0 | 全部成员 | 空 |
+| 1 | 指定部门 | 部门 id |
+| 2 | 指定角色 | 角色 id |
+| 3 | 仅本人 | 空 |
+
+- 有效范围 = 自身范围；`inheritScope=true` 时取父级有效范围。子级只能**等宽或收窄**：全部 → 任意；部门 → 同部门或子部门、仅本人；角色 → 同角色或仅本人；仅本人 → 仅本人。违反返回 `1024`（409）。
+- 文件继承所属文件夹的有效范围；移动文件/文件夹时重新校验。跨范围访问按 403 处理，不泄露对象是否存在。
+- 回收站保留 30 天，逻辑删除由 `del_flag + deleted_time` 标记；本期不提供“彻底删除”端点，由平台清理任务物理删除。
+- 物理存储复用 `sys_attachment` 的秒传/分片/签名能力；共享文件只保存 `attachment_id` 与业务归属，不复制二进制。
+- 附件大小、分片、签名有效期沿用 8 节约定；下载前必须完成可见范围校验。
+
+### 6.17 角色模板（v1.1）
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/system/role-templates` | `system:role:read` | 返回 admin/member/readonly 三个只读模板 |
+
+- 模板编码 `admin`、`member`、`readonly`，与现有 `super_admin` 同为无前缀风格；不提供 `ROLE_*` 别名。
+- 响应含 `perms[]`、解析后的 `menuIds[]`、`nodeCount`；`admin` 含全部菜单节点（含删除按钮），前端套用时二次确认；`super_admin` 不作为模板。
+- 模板只读，不落库；套用只改前端勾选，必须点“保存权限”才写 `sys_role_menu`/角色 perms。
+- 模板新增/修改随契约升版，不提供写接口。
+
 ## 7. WebSocket 协议
 
 - 连接：`ws://{host}:8085/api/v1/ws?token=<jwt>`（与 REST 共用 context-path；浏览器无法自定义头，token 走查询参数；服务端校验 jti 会话）。
@@ -548,6 +656,14 @@
 - 导入：返回 `{successCount, failCount, errors:[{row,message}]}`，不因单行失败中断整个文件（除非表头错误）。
 - 前端下载统一走 `blob` 分支，401/403 时需读取响应体错误信息（`responseType: 'blob'` 下的 JSON 错误要用 `FileReader` 解析）。
 
+### 8.1 IM 分享深链（v1.1）
+
+- 统一格式：`https://{host}/s/{type}/{id}?from={source}`，`type` 为 `notice/file/todo/member`；不使用自定义 scheme，不携带 token、签名 URL、完整手机号。
+- 前端路由映射：公告 `/system/notice/detail/{id}`、文件 `/files?fileId={id}`、待办 `/todos?todoId={id}`、成员 `/members?userId={id}`；`/s/**` 由前端重定向到上述路由。
+- 未登录跳 `/login?redirect=<同源相对路径>`，登录后回跳；`redirect` 必须是站内相对路径，禁止外链与开放重定向。
+- 接收方按自身权限重新校验：403 展示无权限页；对象已删除/撤回展示占位，不返回历史内容。
+- 复制文案模板：`【公告】{title} - {url}`、`【文件】{displayName} - {url}`、`【待办】{title} - {url}`、`【成员】{nickname} - {url}`。
+
 ## 9. 缓存与一致性约定（契约相关部分）
 
 - 字典/设置变更后，服务端立即失效 L1/L2；前端不需要手动刷新，但字典管理页提供「刷新缓存」按钮（`system:dict:reload`）。
@@ -557,7 +673,7 @@
 
 ## 10. OpenAPI 与前端类型
 
-- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.5`，共 109 个路径 / 131 个 operation / 51 个权限标识；v1.0.5 删除 App 版本 5 个路径（7 个 operation）与 5 个权限，新增字典刷新独立权限说明与主题迁移扩展（`x-legacy-migration`）。
+- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.1.0`，共 130 个路径 / 155 个 operation / 64 个权限标识（61 个 `x-permission` + 3 个 `x-service-permissions`）；v1.1.0 新增 21 个路径 / 24 个 operation / 13 个权限，旧端点与表结构不变。
 - 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`，仅登录写 `authenticated`），便于生成权限矩阵与做越权检查。
 - 前端生成命令（在 `lihua-web`）：
 
@@ -587,3 +703,4 @@ npm run gen:api
 | 1.0.3 | 2026-12-28 | **联调遗留收口**：①公告允许撤回后重发并内置状态机（`0/1/2/3`，`2→1` 重发）；②`AuthProfile.roles` 固定为 `ProfileRole`（无 `menuIds`），实现删字段；③`pageSize>100` 明确 HTTP 400 + 字段级错误（「每页条数最大为 100」）；④主题统一键 `user_theme:{userId}`、结构 `{mode,colorPrimary}`，读取兼容旧 `{dark,primaryColor}` 并在服务端归一；⑤强退仅删选中会话，仅无其他会话时才 `FORCE_LOGOUT` + 4002 关闭；⑥`/monitor/job` 为外部 snail-job 前端外链、本服务不实现，WS 重连前端指数退避、服务端不补发历史消息（本版把已发布编辑/删除写作 1023、字段级错误写作 `data.errors`，均被 1.0.4 校正） | 前端：公告页加「重新发布」与状态约束、重新生成类型（`roles` 无 `menuIds`）、分页读字段级错误、主题读写新结构、4002 统一下线、不要请求 `/monitor/job`；后端：放开公告 `2→1`、删 `roles.menuIds`、分页错误带字段级信息、主题读取归一化、强退按会话集合判断、确认无 job 接口 |
 | 1.0.4 | 2026-12-28 | **联调收口最终版（纯文档对齐实现，无端点/字段变更）**：①已发布公告编辑/删除统一返回 `1016`（文案固定），v1.0.3 的 `1023` 废止；②发布已是 1、撤回已是 2 明确为 200 幂等（不改 `releaseTime`、不重复推送）；③字段级错误统一位于 `data` 本身 `[{field,message}]`（非 `data.errors`），前端可双形态兼容；④确认主题旧结构归一化由后端保证（冒烟含旧键迁移） | 前端：错误码映射删 1023、重复点击按成功处理、字段级错误读 `data`；后端：无需改代码，仅按契约保持现状 |
 | 1.0.5 | 2026-12-28 | **范围校正（含一次经确认的删除）**：①字典刷新缓存改用独立权限 `system:dict:reload`，编辑仍 `system:dict:update`；②App 版本移出本期，删除 `/system/app-versions/**` 5 个路径（7 个 operation）与 5 个 `system:app-version:*` 权限，`sys_app_version` 表保留但未启用；③补充旧 `sys_user.theme` → `sys_setting.user_theme:{userId}` 的一次性 ETL（仅 mode/colorPrimary，mode 缺失默认 light）；④明确各仓库契约快照以 v1.0.5 为权威 | 前端：删除版本域页面/类型/权限常量，`gen:api` 重新生成，字典刷新按钮用 `reload`；后端：字典刷新注解改 `hasAuthority('system:dict:reload')`，无其他代码改动；DBA：按需执行主题 ETL（幂等） |
+| 1.1.0 | 2026-12-28 | **小团队体验增量（只增不改）**：①全局搜索 `/search`；②共享文件（文件夹 + 单范围继承 + 回收站 + 复用附件存储）；③轻量待办（行级归属 + 状态机）；④成员卡片（角色 + 字段脱敏，不引入数据级权限）；⑤角色模板 `admin/member/readonly`；⑥工作台 summary 增补 `todos/recentUpdates`；⑦IM 分享深链（无机器人）；⑧列设置/常用筛选本地存储；⑨日志摘要前端映射 | 前端：新增待办/文件/成员页面、搜索面板、列设置与深链路由；后端：新增 3 表与 todo/file/directory 域、13 个权限与 3 个角色种子；DBA：执行 Flyway V3；旧端点/字段/旧角色授权不变 |
