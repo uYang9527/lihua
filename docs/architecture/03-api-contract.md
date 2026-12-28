@@ -144,6 +144,13 @@
 - **成员卡片不引入数据级权限**：只按角色 + `system:directory:contact` 字段脱敏；部门数据范围仅用于共享文件，不用于通讯录。
 - **版本号采用 v1.1.0**（用户口径），设计文档 §8.7 的 v1.2 不再使用。
 
+### 1.9 勘误：菜单节点 69 与 85（2026-12-28，不升契约版本）
+
+- 设计稿（`design-v1.1` §3.1/§3.6）与部分评审材料中的「69 节点权限树」是 **v1.0 基线**：51 按钮 + 14 页面 + 3 目录 + 1 外链。
+- v1.1 新增 16 个节点（3 页面 + 13 按钮），**实际种子为 85**：`V1` 69 + `V3` 16；权限总数 64（51 + 13）。
+- 角色模板的 `nodeCount` 是**按模板集合实时计算**：`admin` 为 85，`member`/`readonly` 为各自子集；前端与验收文档不得写死 69。
+- 本次不新增/删除节点与端点，仅同步文档、种子注释与排序基线（V4 只改 `sort`）；`openapi.yaml` 内容未变，契约版本保持 **v1.1.0**；以 `schema.sql` 与 `V3/V4` 为实际值。
+
 ## 2. 鉴权与会话
 
 ### 2.1 登录
@@ -303,6 +310,8 @@
 | 服务 | `monitor:server:read` | |
 
 统计：全量 **64 个**（system 59 + monitor 5；v1.1 新增 13 个）。其中 61 个直接出现在 `openapi.yaml` 的 `x-permission`，3 个为服务级权限（`system:todo:assign`、`system:todo:manage`、`system:file:manage`），列于 `x-service-permissions`。v1.0.5 起 App 版本 5 个权限移出本期，`sys_app_version` 表保留但未启用。
+
+菜单节点：v1.1 种子共 **85 个**（v1.0 基线 69 + v1.1 新增 16），与 `schema.sql` / `flyway/V3__team_collab.sql` 一致；节点数只用于展示，权限判定以 `perms` 为准。
 
 说明：字典数据读取、当前用户信息、个人中心、多标签、通知收件箱、工作台聚合、我的登录设备不需要权限标识（登录即可）。定时任务管理沿用 snail-job 外链，**不定义 `monitor:job:*` 权限**；App 版本不定义 `system:app-version:*` 权限。
 
@@ -610,7 +619,7 @@
 | GET | `/system/role-templates` | `system:role:read` | 返回 admin/member/readonly 三个只读模板 |
 
 - 模板编码 `admin`、`member`、`readonly`，与现有 `super_admin` 同为无前缀风格；不提供 `ROLE_*` 别名。
-- 响应含 `perms[]`、解析后的 `menuIds[]`、`nodeCount`；`admin` 含全部菜单节点（含删除按钮），前端套用时二次确认；`super_admin` 不作为模板。
+- 响应含 `perms[]`、解析后的 `menuIds[]`、`nodeCount`；`admin` 为全部菜单节点（当前 85，含删除按钮），`member`/`readonly` 为各自子集，前端套用时二次确认；`super_admin` 不作为模板。**禁止前端硬编码 69/85**，以接口返回的 `nodeCount` 为准。
 - 模板只读，不落库；套用只改前端勾选，必须点“保存权限”才写 `sys_role_menu`/角色 perms。
 - 模板新增/修改随契约升版，不提供写接口。
 

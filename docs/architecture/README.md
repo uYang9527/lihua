@@ -17,7 +17,8 @@
 | [04-data-model.md](./04-data-model.md) | 数据规范、ER 图、23 张表职责、索引与演进、Flyway V3、旧主题迁移 | 后端工程师 |
 | [schema.sql](./schema.sql) | V1 建库脚本 + 最小可运行种子（管理员、菜单、字典、配置；含 v1.1 三张协作表与角色种子；不含任务表） | 后端工程师 |
 | [etl/legacy-user-theme-v1.0.5.sql](./etl/legacy-user-theme-v1.0.5.sql) | 旧 `sys_user.theme` 一次性迁移到 `sys_setting.user_theme:{userId}`（幂等，可独立执行） | 后端 / DBA |
-| [flyway/V3__team_collab.sql](./flyway/V3__team_collab.sql) | v1.1 升级脚本：3 张表 + 3 个角色模板 + 16 个菜单节点 + 13 个权限 | 后端 / DBA |
+| [flyway/V3__team_collab.sql](./flyway/V3__team_collab.sql) | v1.1 升级脚本：V3 建 3 表/3 角色/16 节点（合计 85 = 69 + 16）/13 权限 | 后端 / DBA |
+| [flyway/V4__menu_sort_v1_1.sql](./flyway/V4__menu_sort_v1_1.sql) | 仅修正三个协作页面与系统目录排序，不改表结构 | 后端 / DBA |
 | [05-delivery-plan.md](./05-delivery-plan.md) | P0–P5 阶段、里程碑、门禁、协作机制、风险与 DoD | 全员 / 项目管理 |
 | [06-diff-vs-legacy.md](./06-diff-vs-legacy.md) | 新旧系统功能与框架差异对照（含证据索引） | 全员 / 交接 |
 | [07-remediation-plan.md](./07-remediation-plan.md) | 安全/运维/性能/质量/体验整改清单与排期 | 管理 / 全员 |
@@ -81,7 +82,7 @@
 
 ## 契约状态
 
-- **v1.1.0（2026-12-28）**：`openapi.yaml` 通过 `openapi-spec-validator` 校验，130 个路径 / 155 个 operation / 64 个权限标识（61 个 `x-permission` + 3 个服务级），引用全部可解析；相较 v1.0.5 新增 21 个路径、24 个 operation、13 个权限与 3 张表，旧端点与表结构不变。
+- **v1.1.0（2026-12-28）**：`openapi.yaml` 通过 `openapi-spec-validator` 校验，130 个路径 / 155 个 operation / 64 个权限标识（61 个 `x-permission` + 3 个服务级），引用全部可解析；相较 v1.0.5 新增 21 个路径、24 个 operation、13 个权限与 3 张表，旧端点与表结构不变；菜单种子合计 **85 个节点（v1.0 69 + v1.1 16）**，以 `schema.sql` / `V3` 为准；节点数勘误见 03 文档 1.9（不升契约版本）。
 - P1 端点（dashboard/公告/附件/日志/监控/导入导出）已全部交付，03 文档 1.3 状态为已完成；App 版本移出本期，不属于待实现项。
 - 冻结后新增字段可先上；破坏性变更（删字段、改类型、改路径、改权限标识）走 03 文档第 11 节流程。
 - 每个 operation 的 `x-permission` 即权限标识；`anonymous` 为免登录，`authenticated` 为仅需登录。

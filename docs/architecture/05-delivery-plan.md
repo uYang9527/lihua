@@ -112,7 +112,7 @@
 
 **迭代 A（后端先行，约 2 周）**
 
-1. Flyway `V3__team_collab.sql`：`sys_todo`、`sys_file_folder`、`sys_file_item` + 角色/菜单/权限种子；`schema.sql` 合并基线。
+1. Flyway `V3__team_collab.sql`：`sys_todo`、`sys_file_folder`、`sys_file_item` + 角色/菜单/权限种子（16 个菜单节点，合计 **85 = 69 + 16**；权限合计 64）；`schema.sql` 合并基线。
 2. 待办域：TodoController/Service，行级归属、三态、`assign/manage` 服务级校验。
 3. 共享文件域：Folder/File Controller/Service，单范围继承、收窄校验（1024）、回收站、复用附件存储。
 4. 通讯录：DirectoryController，`directory:read` + `contact` 脱敏；导出审计。

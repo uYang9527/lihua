@@ -9,6 +9,7 @@
 --       App 版本（sys_app_version）自 v1.0.5 起未启用：表保留，不提供端点与 system:app-version:* 权限。
 --       旧主题迁移见 etl/legacy-user-theme-v1.0.5.sql（sys_user.theme -> sys_setting.user_theme:{userId}）。
 --       v1.1.0 新增 sys_todo / sys_file_folder / sys_file_item；Flyway 升级脚本见 flyway/V3__team_collab.sql。
+--       菜单节点合计 85（v1.0 基线 69 + v1.1 新增 16：3 页面 + 13 按钮），权限合计 64（51 + 13）。
 --       结构演进由 Flyway 管理，已执行脚本禁止修改。
 -- ============================================================
 
@@ -528,7 +529,7 @@ INSERT INTO `sys_user_dept` (`user_id`, `dept_id`, `default_dept`) VALUES (1, 1,
 -- 菜单：目录 / 页面 / 按钮（perms 与 03 文档权限清单一致）
 -- 菜单与按钮权限种子；字典的“编辑”（system:dict:update）与“刷新缓存”（system:dict:reload）为独立权限，后端注解不得复用
 INSERT INTO `sys_menu` (`id`, `parent_id`, `label`, `menu_type`, `router_path`, `component_path`, `icon`, `visible`, `status`, `perms`, `sort`) VALUES
-  (1000, 0, '系统管理', 'directory', '/system', NULL, 'SettingOutlined', 0, 0, NULL, 1),
+  (1000, 0, '系统管理', 'directory', '/system', NULL, 'SettingOutlined', 0, 0, NULL, 10),
   (1100, 1000, '用户管理', 'page', '/system/user', 'system/user/index', 'UserOutlined', 0, 0, NULL, 1),
   (1101, 1100, '用户查询', 'button', NULL, NULL, NULL, 0, 0, 'system:user:read', 1),
   (1102, 1100, '用户新增', 'button', NULL, NULL, NULL, 0, 0, 'system:user:create', 2),
@@ -587,7 +588,7 @@ INSERT INTO `sys_menu` (`id`, `parent_id`, `label`, `menu_type`, `router_path`, 
   (1950, 1000, '系统设置', 'page', '/system/setting', 'system/setting/index', 'ControlOutlined', 0, 0, NULL, 10),
   (1951, 1950, '设置查询', 'button', NULL, NULL, NULL, 0, 0, 'system:setting:read', 1),
   (1952, 1950, '设置保存', 'button', NULL, NULL, NULL, 0, 0, 'system:setting:update', 2),
-  (2000, 0, '系统监控', 'directory', '/monitor', NULL, 'FundViewOutlined', 0, 0, NULL, 2),
+  (2000, 0, '系统监控', 'directory', '/monitor', NULL, 'FundViewOutlined', 0, 0, NULL, 20),
   (2100, 2000, '在线用户', 'page', '/monitor/logged-user', 'monitor/logged-user/index', 'UserSwitchOutlined', 0, 0, NULL, 1),
   (2101, 2100, '在线查询', 'button', NULL, NULL, NULL, 0, 0, 'monitor:logged-user:read', 1),
   (2102, 2100, '强制下线', 'button', NULL, NULL, NULL, 0, 0, 'monitor:logged-user:force-logout', 2),
@@ -597,20 +598,20 @@ INSERT INTO `sys_menu` (`id`, `parent_id`, `label`, `menu_type`, `router_path`, 
   (2300, 2000, '服务监控', 'page', '/monitor/server', 'monitor/server/index', 'CloudServerOutlined', 0, 0, NULL, 3),
   (2301, 2300, '服务查询', 'button', NULL, NULL, NULL, 0, 0, 'monitor:server:read', 1),
   (2400, 2000, '定时任务', 'link', '/monitor/job', NULL, 'FieldTimeOutlined', 0, 0, NULL, 4),
-  (3000, 0, '我的待办', 'page', '/todos', 'todo/index', 'CheckSquareOutlined', 0, 0, NULL, 3),
+  (3000, 0, '我的待办', 'page', '/todos', 'todo/index', 'CheckSquareOutlined', 0, 0, NULL, 1),
   (3001, 3000, '查询待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:read', 1),
   (3002, 3000, '新建待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:create', 2),
   (3003, 3000, '编辑待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:update', 3),
   (3004, 3000, '删除待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:delete', 4),
   (3005, 3000, '指派他人', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:assign', 5),
   (3006, 3000, '管理全部待办', 'button', NULL, NULL, NULL, 0, 0, 'system:todo:manage', 6),
-  (3100, 0, '共享文件', 'page', '/files', 'file/index', 'FolderOpenOutlined', 0, 0, NULL, 4),
+  (3100, 0, '共享文件', 'page', '/files', 'file/index', 'FolderOpenOutlined', 0, 0, NULL, 2),
   (3101, 3100, '查询文件', 'button', NULL, NULL, NULL, 0, 0, 'system:file:read', 1),
   (3102, 3100, '上传文件/新建文件夹', 'button', NULL, NULL, NULL, 0, 0, 'system:file:upload', 2),
   (3103, 3100, '编辑/移动', 'button', NULL, NULL, NULL, 0, 0, 'system:file:update', 3),
   (3104, 3100, '删除/恢复', 'button', NULL, NULL, NULL, 0, 0, 'system:file:delete', 4),
   (3105, 3100, '管理全部文件', 'button', NULL, NULL, NULL, 0, 0, 'system:file:manage', 5),
-  (3200, 0, '成员', 'page', '/members', 'directory/index', 'TeamOutlined', 0, 0, NULL, 5),
+  (3200, 0, '成员', 'page', '/members', 'directory/index', 'TeamOutlined', 0, 0, NULL, 3),
   (3201, 3200, '查看成员', 'button', NULL, NULL, NULL, 0, 0, 'system:directory:read', 1),
   (3202, 3200, '查看完整手机号/导出', 'button', NULL, NULL, NULL, 0, 0, 'system:directory:contact', 2);
 
