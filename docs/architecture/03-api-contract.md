@@ -1,6 +1,6 @@
 # 03 接口契约
 
-> 契约版本：**v1.0.4（2026-12-28 联调收口最终版，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.4`）
+> 契约版本：**v1.0.5（2026-12-28 范围校正版，兼容 v1.0.0 冻结语义）**（机器可读文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.5`）
 > 冻结依据：原型侧《需求与范围 v1.0》《信息架构与页面清单 v1.0》与 7 页可交互原型；C1–C6 对齐结论见 1.1，联调差异裁决见 1.2、1.4、1.5。
 > 冻结后新增走「只增不改」，破坏性变更走第 11 节流程；移动端 `/app/**`、数据级（部门）权限、旧库迁移仍为扩展点，不纳入 v1.x。
 
@@ -61,7 +61,7 @@
 | C2 | 权限变更后的刷新口径 | 前端收到 WS `PERMISSION_CHANGED` 或点击「数据更新」后调用 `POST /auth/reload`（对应原型 `system/auth/reloadData`）；服务端按库重新装配会话并**返回最新 `AuthProfile`**；前端替换 user/permission store、重建动态路由、清理失效标签；**不退出登录、不更换 token**（剩余有效期 < 15m 时响应头照常续期），`permissionUpdate` 复位。 |
 | C3 | 工作台聚合接口 | 新增 `GET /dashboard/summary?trendDays=7`，一次返回统计卡片、登录趋势、最新公告、最近登录，替代原型用 `user/page` + `log/login/page` + `loggedUser` + `notice/unread/count` 四请求拼装；`recentLogins` 仅在调用方有 `system:log:read` 时返回，否则 `[]`。 |
 | C4 | 公告定时发布 | 支持。`NoticeSave.scheduledPublishTime` 传入即进入 `status=3 待发布`；平台内部调度每 60 秒扫描 `status=3 AND scheduled_publish_time <= now()`，以条件更新置为已发布并写 `release_time`，提交后 WS 推送。不依赖 snail-job，无需在外部调度中心配置。 |
-| C5 | perms 命名补齐 | 全量 56 个（MVP 51 + P1 App 版本 5），见 5.1；动作词表固定 kebab-case。原型文案映射：`resetPwd`→`reset-password`、`forceLogout`→`force-logout`、`assignMenu`→`assign-menu`、`assignUser`→`assign-user`。菜单按钮种子按词表生成。 |
+| C5 | perms 命名补齐 | 全量 51 个（MVP；App 版本 5 个已于 v1.0.5 移出本期），见 5.1；动作词表固定 kebab-case。原型文案映射：`resetPwd`→`reset-password`、`forceLogout`→`force-logout`、`assignMenu`→`assign-menu`、`assignUser`→`assign-user`。菜单按钮种子按词表生成。 |
 | C6 | 附件分片与签名有效期 | 普通上传单文件 ≤100MB；分片固定 5MB（可配 1–20MB），单文件 ≤2GB、分片数 ≤400；私密签名 URL 默认 3600 秒、最小 60 秒、最大 30 天；在线预览短链默认 600 秒；公开附件 `path=` 链接长期有效但校验行级 `isPublic`。 |
 
 ## 1.2 联调差异裁决（v1.0.1）
@@ -78,9 +78,9 @@
 | 8 | 一次性令牌实际为 GET，POST 返回 405 | **统一为 GET** `/auth/once-token`；其他方法 405 | 前端确认用 GET；后端保持 |
 | 9 | 验证码实际仅实现 `SLIDER` | **契约收敛**：`type` 枚举固定 `SLIDER`，`/auth/captcha/options` 只返回 SLIDER；新增类型需升小版本并同步前端组件 | 前端只渲染滑块；不要按类型做分支预留 |
 
-### 1.3 实现状态（v1.0.4 时点）
+### 1.3 实现状态（v1.0.5 时点）
 
-**P1 已全部交付**：`/dashboard/summary`、`/system/notices/**`、`/system/inbox/**`、`/system/attachments/**`、`/system/logs/**`、`/monitor/**`、用户/部门/岗位导入导出均已实现，无 pending 端点。v1.0.3 的公告重发、会话角色字段删除、分页字段级错误、主题结构归一、强退语义、任务外链说明均已按本版落地；v1.0.4 仅按实现校正三处表述（1016 统一、发布/撤回幂等、字段级错误位置）并确认主题归一化由后端保证，**无端点或字段变更**。后续如出现延期，只更新本节状态，不改契约。
+**P1 已交付**：`/dashboard/summary`、`/system/notices/**`、`/system/inbox/**`、`/system/attachments/**`、`/system/logs/**`、`/monitor/**`、用户/部门/岗位导入导出均已实现，无 pending 端点。v1.0.3 的公告重发、会话角色字段删除、分页字段级错误、主题结构归一、强退语义、任务外链说明均已按本版落地；v1.0.4 按实现校正三处表述；v1.0.5 将 App 版本移出本期（表保留、无端点）、明确字典刷新独立权限、补充旧主题 ETL，**除 App 版本端点/权限外无其他删除**。后续如出现延期，只更新本节状态，不改契约。
 
 ### 1.4 联调差异裁决（v1.0.2）
 
@@ -114,6 +114,15 @@
 | 2 | 已发布再次发布、已撤回再次撤回实际返回 200，契约写 1016 | **明确幂等语义**：处于目标状态时重复调用返回 200 空操作——`status=1` 再发布：不改 `releaseTime`、不重复推送 `NOTICE`；`status=2` 再撤回：状态与已读记录不变。1016 仅用于真正非法迁移（如撤回草稿/待发布） | 前端可重复点击、可安全重试；不需要弹错，按成功刷新详情 |
 | 3 | 字段级错误实际位于 `data: [{field,message}]`，契约写 `data.errors` | **以实现为准**：`data` 本身即字段级错误数组 `[{field,message}]`；分页超限示例 `[{field:"pageSize",message:"每页条数最大为 100"}]`；前端可同时兼容 `data` 与 `data.errors` 两种形态（过渡期） | 前端统一读 `data`，保留对 `data.errors` 的兜底；后端不改 |
 | 4 | 主题旧数据归一化归属 | **确认由后端保证**：`GET /profile` 与 `PUT /profile/theme` 均返回/落库新结构 `{mode,colorPrimary}`，旧 `{dark,primaryColor}` 由服务端归一（147 项冒烟含旧键迁移用例） | 前端只按新结构处理；不需要任何旧键分支 |
+
+### 1.7 范围校正（v1.0.5）
+
+| # | 项 | 裁决 | 对前后端的影响 |
+| --- | --- | --- | --- |
+| 1 | 字典刷新缓存复用了 `system:dict:update` | **拆为独立权限 `system:dict:reload`**：刷新缓存只要求 reload，字典类型/数据编辑仍要求 `system:dict:update`；两者不互相隐含 | 后端把 `POST /system/dict-types/cache/reload` 的 `@PreAuthorize` 改为 `hasAuthority('system:dict:reload')`；菜单种子已含该按钮权限；前端刷新按钮使用 `v-perm="system:dict:reload"` |
+| 2 | App 版本在契约中仍有端点与权限，但实现未落地 | **移出本期契约**：删除 `/system/app-versions/**` 5 个路径（7 个 operation）与 5 个 `system:app-version:*` 权限；`sys_app_version` 表保留但标注“未启用”，后续升版再恢复 | 前端不生成、不调用该域；后端无改动（本就没有 Controller）；数据表保留避免未来加表 |
+| 3 | 旧主题未给出可执行迁移方案 | **补充 ETL**：从旧 `sys_user.theme`（全量外观 JSON）抽取 `mode`/`colorPrimary` 写入 `sys_setting.user_theme:{userId}`；旧数据未存 `themeMode` 时 mode 默认 `light`，仅迁移主色与模式，布局等其余项不迁移；脚本见 [etl/legacy-user-theme-v1.0.5.sql](./etl/legacy-user-theme-v1.0.5.sql) | 后端无需改代码；迁移由 DBA 一次性执行，幂等可重跑；旧库迁移仍属扩展点 |
+| 4 | 各仓库存放的契约副本版本不一 | **以共享目录为权威**：`/home/trae/lihua-next/architecture/`（v1.0.5）；`backend/docs/architecture` 与 `web/openapi.yaml` 仅是历史快照，联调前必须替换为 v1.0.5 或删除 | 前端 `gen:api` 应指向 v1.0.5 文件；避免按旧快照生成 App 版本类型或 `data.errors` |
 
 ## 2. 鉴权与会话
 
@@ -260,19 +269,18 @@
 | 菜单 | `system:menu:read` / `create` / `update` / `delete` | 菜单与按钮权限维护 |
 | 部门 | `system:dept:read` / `create` / `update` / `delete` / `export` | |
 | 岗位 | `system:post:read` / `create` / `update` / `delete` / `export` | |
-| 字典 | `system:dict:read` / `create` / `update` / `delete` / `reload` | 类型与数据共用 |
+| 字典 | `system:dict:read` / `create` / `update` / `delete` / `reload` | 类型与数据共用；`reload` 仅刷新缓存，不隐含编辑权 |
 | 公告 | `system:notice:read` / `create` / `update` / `delete` / `publish` / `revoke` | |
 | 附件 | `system:attachment:read` / `upload` / `delete` | 业务组件上传需 `upload` |
 | 日志 | `system:log:read` / `delete` / `export` | 操作日志与登录日志共用 |
 | 设置 | `system:setting:read` / `update` | |
-| 版本 | `system:app-version:read` / `create` / `update` / `delete` / `publish` | P1 |
 | 在线用户 | `monitor:logged-user:read` / `monitor:logged-user:force-logout` | |
 | 缓存 | `monitor:cache:read` / `monitor:cache:delete` | |
 | 服务 | `monitor:server:read` | |
 
-统计：MVP 51 个（system 46 + monitor 5）；P1 App 版本 5 个；合计 56 个，与 `openapi.yaml` 的 `x-permission` 集合一致。
+统计：全量 51 个（system 46 + monitor 5），与 `openapi.yaml` 的 `x-permission` 集合一致。v1.0.5 起 App 版本 5 个权限移出本期，`sys_app_version` 表保留但未启用。
 
-说明：字典数据读取、当前用户信息、个人中心、多标签、通知收件箱、工作台聚合、我的登录设备不需要权限标识（登录即可）。定时任务管理沿用 snail-job 外链，**不定义 `monitor:job:*` 权限**。
+说明：字典数据读取、当前用户信息、个人中心、多标签、通知收件箱、工作台聚合、我的登录设备不需要权限标识（登录即可）。定时任务管理沿用 snail-job 外链，**不定义 `monitor:job:*` 权限**；App 版本不定义 `system:app-version:*` 权限。
 
 ## 6. 端点清单
 
@@ -387,7 +395,7 @@
 | PUT | `/system/dict-types/{id}` | `system:dict:update` | 编辑类型 | `POST system/dictType` |
 | DELETE | `/system/dict-types` | `system:dict:delete` | 删除类型 | `DELETE system/dictType` |
 | PUT | `/system/dict-types/{id}/status` | `system:dict:update` | 启停 | `PUT system/dictType/status/{id}/{status}` |
-| POST | `/system/dict-types/cache/reload` | `system:dict:reload` | 刷新字典缓存 | `POST system/dictType/reload/cache` |
+| POST | `/system/dict-types/cache/reload` | `system:dict:reload` | 刷新字典缓存（独立权限，不隐含编辑权） | `POST system/dictType/reload/cache` |
 | GET | `/system/dict-data?dictTypeCode=` | 登录 | 按类型取数据（公共读） | `POST system/dictData/list` |
 | POST | `/system/dict-data/options` | 登录 | 按类型编码批量取选项（body codes） | `POST system/dictData/option` |
 | POST | `/system/dict-data` | `system:dict:create` | 新增数据 | `POST system/dictData` |
@@ -484,14 +492,11 @@
 
 > 定时任务：按原型结论**继续使用 snail-job**，菜单为外链（`sys_menu.menu_type=link`、`link_path` 指向调度中心），本契约不提供任务管理端点，也不建 `sys_job` / `sys_job_log` 表。`/monitor/job` 是前端路由/外链入口，**不是本服务 API**，前端不得请求 `/api/v1/monitor/job`。公告定时发布与日志清理属于平台内部轻量调度，不暴露任务管理接口。
 
-### 6.11 版本发布（P1）
+### 6.11 App 版本（v1.0.5 移出本期，后续扩展）
 
-| 方法 | 路径 | 权限 | 说明 |
-| --- | --- | --- | --- |
-| POST | `/system/app-versions/page` | `system:app-version:read` | 分页 |
-| GET/POST/PUT/DELETE | `/system/app-versions[/{id}]` | `read/create/update/delete` | CRUD |
-| POST | `/system/app-versions/{id}/publish` | `system:app-version:publish` | 发布 |
-| POST | `/system/app-versions/{id}/offline` | `system:app-version:publish` | 下线 |
+- **本期不提供任何 REST 端点，也不定义权限**：v1.0.4 及以前的 `/system/app-versions/page`、`/system/app-versions`、`/system/app-versions/{id}`、`/system/app-versions/{id}/publish`、`/system/app-versions/{id}/offline` 全部删除，对应 5 个 `system:app-version:*` 权限一并移除。
+- **表结构保留**：`sys_app_version` 仍在 `schema.sql` 中，标注“未启用”，后续恢复时直接补 Controller/Service 与前端页面，不再加表。
+- 版本发布相关错误码不单独占用；恢复时按 06/07 节模式补 `1016` 状态机校验。
 
 ### 6.12 运维端点
 
@@ -552,7 +557,7 @@
 
 ## 10. OpenAPI 与前端类型
 
-- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.4`，共 114 个路径 / 138 个 operation / 56 个权限标识；v1.0.4 未新增或删除 REST 路径，仅校正错误码与错误结构表述，并补 `x-notice-state-machine.idempotent` 与公告状态机文案。
+- 契约文件：[openapi.yaml](./openapi.yaml)，`info.version=1.0.5`，共 109 个路径 / 131 个 operation / 51 个权限标识；v1.0.5 删除 App 版本 5 个路径（7 个 operation）与 5 个权限，新增字典刷新独立权限说明与主题迁移扩展（`x-legacy-migration`）。
 - 每个 operation 带 `x-permission` 扩展（免登录写 `anonymous`，仅登录写 `authenticated`），便于生成权限矩阵与做越权检查。
 - 前端生成命令（在 `lihua-web`）：
 
@@ -581,3 +586,4 @@ npm run gen:api
 | 1.0.2 | 2026-12-28 | **P1 交付校准**：WS 地址对齐 `/api/v1/ws` 并补代理要求；确认 `profile.theme`、日志类型、导入结果结构；`region` 允许 null；附件说明仅 local（s3 留 P3）；P1 实现状态改为已完成 | 前端改 WS 地址与代理配置、`region` 加空值判断；后端无接口改动；REST 契约不变 |
 | 1.0.3 | 2026-12-28 | **联调遗留收口**：①公告允许撤回后重发并内置状态机（`0/1/2/3`，`2→1` 重发）；②`AuthProfile.roles` 固定为 `ProfileRole`（无 `menuIds`），实现删字段；③`pageSize>100` 明确 HTTP 400 + 字段级错误（「每页条数最大为 100」）；④主题统一键 `user_theme:{userId}`、结构 `{mode,colorPrimary}`，读取兼容旧 `{dark,primaryColor}` 并在服务端归一；⑤强退仅删选中会话，仅无其他会话时才 `FORCE_LOGOUT` + 4002 关闭；⑥`/monitor/job` 为外部 snail-job 前端外链、本服务不实现，WS 重连前端指数退避、服务端不补发历史消息（本版把已发布编辑/删除写作 1023、字段级错误写作 `data.errors`，均被 1.0.4 校正） | 前端：公告页加「重新发布」与状态约束、重新生成类型（`roles` 无 `menuIds`）、分页读字段级错误、主题读写新结构、4002 统一下线、不要请求 `/monitor/job`；后端：放开公告 `2→1`、删 `roles.menuIds`、分页错误带字段级信息、主题读取归一化、强退按会话集合判断、确认无 job 接口 |
 | 1.0.4 | 2026-12-28 | **联调收口最终版（纯文档对齐实现，无端点/字段变更）**：①已发布公告编辑/删除统一返回 `1016`（文案固定），v1.0.3 的 `1023` 废止；②发布已是 1、撤回已是 2 明确为 200 幂等（不改 `releaseTime`、不重复推送）；③字段级错误统一位于 `data` 本身 `[{field,message}]`（非 `data.errors`），前端可双形态兼容；④确认主题旧结构归一化由后端保证（冒烟含旧键迁移） | 前端：错误码映射删 1023、重复点击按成功处理、字段级错误读 `data`；后端：无需改代码，仅按契约保持现状 |
+| 1.0.5 | 2026-12-28 | **范围校正（含一次经确认的删除）**：①字典刷新缓存改用独立权限 `system:dict:reload`，编辑仍 `system:dict:update`；②App 版本移出本期，删除 `/system/app-versions/**` 5 个路径（7 个 operation）与 5 个 `system:app-version:*` 权限，`sys_app_version` 表保留但未启用；③补充旧 `sys_user.theme` → `sys_setting.user_theme:{userId}` 的一次性 ETL（仅 mode/colorPrimary，mode 缺失默认 light）；④明确各仓库契约快照以 v1.0.5 为权威 | 前端：删除版本域页面/类型/权限常量，`gen:api` 重新生成，字典刷新按钮用 `reload`；后端：字典刷新注解改 `hasAuthority('system:dict:reload')`，无其他代码改动；DBA：按需执行主题 ETL（幂等） |

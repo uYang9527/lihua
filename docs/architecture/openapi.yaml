@@ -1,17 +1,18 @@
 openapi: 3.1.0
 info:
   title: LiHua Next Admin API
-  version: 1.0.4
+  version: 1.0.5
   description: |
-    新一代后台管理系统管理端接口契约（**v1.0.4 收口版**，2026-12-28；兼容 v1.0.0 冻结语义）。
+    新一代后台管理系统管理端接口契约（**v1.0.5 范围校正版**，2026-12-28；兼容 v1.0.0 冻结语义）。
 
     - 统一前缀 `/api/v1`，JSON 字段 camelCase，主键为字符串雪花 ID，时间为 ISO-8601 带时区。
     - 响应统一 `{code,msg,data,traceId}`；HTTP 状态码与 `code` 同源，业务语义码使用 1xxx 段。
     - 每个 operation 的 `x-permission` 为权限标识；`anonymous` 表示免登录，`authenticated` 表示仅需登录。
     - **写操作一律按 perms 鉴权**（`hasAuthority`），前端按钮权限与后端注解使用同一标识。
     - WebSocket 与 REST 共用 context-path：`ws://{host}:8085/api/v1/ws?token=<jwt>`（见 `x-websocket`）。
-    - v1.0.3 收口：公告状态机（撤回可重发）、分页字段级错误、主题结构与兼容、强退仅删选中会话、任务入口外链说明；未新增/删除 REST 路径。
-    - v1.0.4 收口（纯文档对齐实现）：已发布公告编辑/删除统一返回 1016（v1.0.3 的 1023 废止）；发布/撤回同态重复调用幂等返回 200；字段级错误位于 `data` 本身（`[{field,message}]`，不是 `data.errors`）；主题旧结构归一化由后端保证。
+    - v1.0.3 收口：公告状态机（撤回可重发）、分页字段级错误、主题结构与兼容、强退仅删选中会话、任务入口外链说明。
+    - v1.0.4 收口：已发布公告编辑/删除统一 1016；发布/撤回同态重复调用 200 幂等；字段级错误位于 `data` 本身。
+    - v1.0.5 范围校正：**App 版本（`/system/app-versions/**` 与 5 个权限）移出本期契约**，保留 `sys_app_version` 表但未启用；字典刷新缓存改用独立权限 `system:dict:reload`（编辑仍用 `system:dict:update`）；补充旧主题 `sys_user.theme` 到 `user_theme:{userId}` 的一次性迁移说明（见 `x-legacy-migration`）。
     - 契约变更流程见 docs/architecture/03-api-contract.md 第 11 节。
   contact:
     name: 架构组
@@ -44,6 +45,15 @@ x-notice-state-machine:
     publishedReadonly: 1016
   errorMessage:
     publishedReadonly: 已发布公告不允许编辑/删除，请先撤回
+x-legacy-migration:
+  theme:
+    source: sys_user.theme（旧主题 JSON，varchar(4000)，含 layoutType/colorPrimary 等全量外观配置）
+    target: sys_setting.setting_key = user_theme:{userId}，value_json = {mode,colorPrimary}
+    script: docs/architecture/etl/legacy-user-theme-v1.0.5.sql
+    modeFallback: 旧前端序列化会剔除 themeMode/isDarkTheme，缺失时默认 light；若存在则沿用并 auto→system
+    note: 只迁移 mode 与主色，布局/圆角/磨砂等其余外观项在新系统无对应字段，不迁移；旧库迁移仍属扩展点，脚本可独立执行
+  appVersion:
+    status: 未启用（表 sys_app_version 保留，本期不提供 REST 端点与权限）
 tags:
   - name: Auth
     description: 登录、注册、验证码、会话
@@ -75,8 +85,6 @@ tags:
     description: 系统配置
   - name: Monitor
     description: 在线用户、缓存、服务监控
-  - name: AppVersion
-    description: App 版本发布（P1 可选）
 security:
   - bearerAuth: []
 paths:
@@ -1118,7 +1126,11 @@ paths:
   /system/dict-types/cache/reload:
     post:
       tags: [Dict]
-      summary: 刷新字典缓存
+      summary: 刷新字典缓存（独立权限 system:dict:reload；字典编辑仍要求 system:dict:update）
+      description: |
+        只失效字典 L1/L2 缓存，不修改数据。
+        - 权限点为 `system:dict:reload`，与编辑（`system:dict:update`）分离，便于只读运维角色单独授权；
+        - 后端实现必须使用独立 `@PreAuthorize("hasAuthority('system:dict:reload')")`，不得复用 update。
       x-permission: system:dict:reload
       responses:
         '200':
@@ -1980,100 +1992,6 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/ServerInfoOk'
-  /system/app-versions/page:
-    post:
-      tags: [AppVersion]
-      summary: 版本分页
-      x-permission: system:app-version:read
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AppVersionQuery'
-      responses:
-        '200':
-          $ref: '#/components/responses/AppVersionPageOk'
-  /system/app-versions:
-    post:
-      tags: [AppVersion]
-      summary: 新增版本
-      x-permission: system:app-version:create
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AppVersionSave'
-      responses:
-        '200':
-          $ref: '#/components/responses/AppVersionIdOk'
-    delete:
-      tags: [AppVersion]
-      summary: 批量删除版本
-      x-permission: system:app-version:delete
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IdList'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /system/app-versions/{id}:
-    get:
-      tags: [AppVersion]
-      summary: 版本详情
-      x-permission: system:app-version:read
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '200':
-          $ref: '#/components/responses/AppVersionOk'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    put:
-      tags: [AppVersion]
-      summary: 编辑版本
-      x-permission: system:app-version:update
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AppVersionSave'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-  /system/app-versions/{id}/publish:
-    post:
-      tags: [AppVersion]
-      summary: 发布版本
-      x-permission: system:app-version:publish
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /system/app-versions/{id}/offline:
-    post:
-      tags: [AppVersion]
-      summary: 下线版本
-      x-permission: system:app-version:publish
-      parameters:
-        - $ref: '#/components/parameters/Id'
-      responses:
-        '200':
-          $ref: '#/components/responses/EmptyOk'
-        '409':
-          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     bearerAuth:
@@ -2317,7 +2235,7 @@ components:
       description: 主题配置，当前结构为 {mode, colorPrimary}；服务端读取兼容旧 {dark, primaryColor} 并归一化为新结构，写入只持久化新结构（旧字段忽略）
       properties:
         mode: {type: string, enum: [light, dark, system], description: 主题模式；旧结构 dark=true 归一化为 dark，dark=false 归一化为 light}
-        colorPrimary: {type: string, description: 主色值（hex）；旧结构 primaryColor 由服务端映射到本字段}
+        colorPrimary: {type: string, description: 'CSS 颜色值，优先 hex（如 #1677ff），兼容旧数据 rgb(22, 119, 255)；旧结构 primaryColor 由服务端映射到本字段'}
     ThemeSave:
       type: object
       required: [theme]
@@ -2936,39 +2854,6 @@ components:
         jvm: {type: object, additionalProperties: true}
         disk: {type: object, additionalProperties: true}
         system: {type: object, additionalProperties: true}
-    AppVersion:
-      type: object
-      properties:
-        id: {type: string}
-        versionName: {type: string}
-        versionCode: {type: integer}
-        platform: {type: string}
-        downloadUrl: {type: string}
-        wgtEnabled: {type: boolean}
-        wgtDownloadUrl: {type: string}
-        updateContent: {type: string}
-        status: {type: integer, description: 0 草稿 / 1 已发布 / 2 已下线}
-        publishTime: {type: string, format: date-time}
-        createTime: {type: string, format: date-time}
-    AppVersionQuery:
-      allOf:
-        - $ref: '#/components/schemas/PageQuery'
-        - type: object
-          properties:
-            versionName: {type: string}
-            platform: {type: string}
-            status: {type: integer}
-    AppVersionSave:
-      type: object
-      required: [versionName, versionCode, platform, downloadUrl]
-      properties:
-        versionName: {type: string, maxLength: 20}
-        versionCode: {type: integer, minimum: 1}
-        platform: {type: string, maxLength: 10}
-        downloadUrl: {type: string, maxLength: 500}
-        wgtEnabled: {type: boolean}
-        wgtDownloadUrl: {type: string, maxLength: 500}
-        updateContent: {type: string}
     IdResponse:
       allOf:
         - $ref: '#/components/schemas/ApiResponse'
@@ -3340,23 +3225,6 @@ components:
         - type: object
           properties:
             data: {$ref: '#/components/schemas/ServerInfo'}
-    AppVersionResponse:
-      allOf:
-        - $ref: '#/components/schemas/ApiResponse'
-        - type: object
-          properties:
-            data: {$ref: '#/components/schemas/AppVersion'}
-    AppVersionPageResponse:
-      allOf:
-        - $ref: '#/components/schemas/ApiResponse'
-        - type: object
-          properties:
-            data:
-              allOf:
-                - $ref: '#/components/schemas/PageResult'
-                - type: object
-                  properties:
-                    records: {type: array, items: {$ref: '#/components/schemas/AppVersion'}}
     UnlockRequest:
       type: object
       required: [password]
@@ -3647,15 +3515,6 @@ components:
     ServerInfoOk:
       description: 服务信息
       content: {application/json: {schema: {$ref: '#/components/schemas/ServerInfoResponse'}}}
-    AppVersionOk:
-      description: 版本
-      content: {application/json: {schema: {$ref: '#/components/schemas/AppVersionResponse'}}}
-    AppVersionIdOk:
-      description: 成功，data 为版本 id
-      content: {application/json: {schema: {$ref: '#/components/schemas/IdResponse'}}}
-    AppVersionPageOk:
-      description: 版本分页
-      content: {application/json: {schema: {$ref: '#/components/schemas/AppVersionPageResponse'}}}
     ExcelOk:
       description: Excel 二进制
       content:

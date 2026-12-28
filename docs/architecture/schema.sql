@@ -1,11 +1,13 @@
 -- ============================================================
 -- LiHua Next 管理端 V1 建库脚本
 -- 适用：MySQL 8.0.30+
--- 版本：v1.0.0（2026-12-27 基线；v1.0.1–v1.0.4 均无表结构变更）
+-- 版本：v1.0.0（2026-12-27 基线；v1.0.1–v1.0.5 均无表结构变更）
 -- 约定：utf8mb4 / InnoDB / 无物理外键 / 雪花主键（bigint）
 -- 说明：本脚本为架构基线（V1），内置 MVP 所需菜单、权限、字典与配置；
 --       完整业务字典与演示数据在 V2 补齐。
 --       定时任务由外部 snail-job 管理，本库不建任务表。
+--       App 版本（sys_app_version）自 v1.0.5 起未启用：表保留，不提供端点与 system:app-version:* 权限。
+--       旧主题迁移见 etl/legacy-user-theme-v1.0.5.sql（sys_user.theme -> sys_setting.user_theme:{userId}）。
 --       结构演进由 Flyway 管理，已执行脚本禁止修改。
 -- ============================================================
 
@@ -408,6 +410,7 @@ CREATE TABLE `sys_view_tab` (
 -- ------------------------------------------------------------
 -- 13. App 版本（P1）
 -- ------------------------------------------------------------
+-- App 版本表：v1.0.5 起未启用（仅保留结构，后续扩展再恢复端点/权限/页面）
 CREATE TABLE `sys_app_version` (
   `id` bigint NOT NULL,
   `version_name` varchar(20) NOT NULL,
@@ -450,6 +453,7 @@ INSERT INTO `sys_user_role` (`user_id`, `role_id`) VALUES (1, 1);
 INSERT INTO `sys_user_dept` (`user_id`, `dept_id`, `default_dept`) VALUES (1, 1, 1);
 
 -- 菜单：目录 / 页面 / 按钮（perms 与 03 文档权限清单一致）
+-- 菜单与按钮权限种子；字典的“编辑”（system:dict:update）与“刷新缓存”（system:dict:reload）为独立权限，后端注解不得复用
 INSERT INTO `sys_menu` (`id`, `parent_id`, `label`, `menu_type`, `router_path`, `component_path`, `icon`, `visible`, `status`, `perms`, `sort`) VALUES
   (1000, 0, '系统管理', 'directory', '/system', NULL, 'SettingOutlined', 0, 0, NULL, 1),
   (1100, 1000, '用户管理', 'page', '/system/user', 'system/user/index', 'UserOutlined', 0, 0, NULL, 1),

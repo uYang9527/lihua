@@ -177,7 +177,7 @@ lihua-web/
     ├── views/
     │   ├── login/
     │   ├── dashboard/                  # 运营工作台（替代旧技术栈卡片首页）
-    │   ├── system/{user,role,menu,dept,post,dict,notice,attachment,app-version,log,setting,profile}/
+    │   ├── system/{user,role,menu,dept,post,dict,notice,attachment,log,setting,profile}/
     │   ├── monitor/{logged-user,cache,server}/
     │   └── error/
     ├── App.vue

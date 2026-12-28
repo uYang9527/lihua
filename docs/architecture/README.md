@@ -1,10 +1,10 @@
-# LiHua Next 架构方案（v1.0.4 联调收口最终版）
+# LiHua Next 架构方案（v1.0.5 范围校正版）
 
 新一代后台管理系统（RBAC + 平台能力 + 监控运维）的架构设计文档集。参考 `lihua`（Spring Boot 单体）与 `lihua-web`（Vue3 管理端）两个仓库的**实际能力**重建，不是照搬：保留验证过的技术栈，重做权限模型、接口契约、类型链路与定时能力边界。
 
 **MVP 范围**：登录/验证码/锁屏、运营工作台、用户列表 + 独立表单页、角色权限树与授权用户主从页、菜单/部门/岗位/字典/附件/公告、登录与操作日志、在线用户强退、缓存与服务监控、个人中心、多页签与主题。
-**P1 范围**：App 版本管理、附件在线预览、我的登录设备、系统设置分组。
-**明确不做**：组件示例页、行级数据范围、多租户。移动端 `/app/**` 接口、数据级（部门）权限、旧库数据迁移仍在确认中，v1.x 不纳入，只保留扩展点。定时任务管理沿用 snail-job 外链。
+**P1 范围**：附件在线预览、我的登录设备、系统设置分组。**App 版本自 v1.0.5 起移出本期**，仅保留 `sys_app_version` 表，不提供端点、权限与页面。
+**明确不做**：组件示例页、行级数据范围、多租户。移动端 `/app/**` 接口、数据级（部门）权限、旧库整体迁移不纳入 v1.x，只保留扩展点；其中用户主题的一次性迁移脚本（`etl/legacy-user-theme-v1.0.5.sql`）已提供，可直接执行。定时任务管理沿用 snail-job 外链。
 
 ## 文档清单
 
@@ -12,10 +12,11 @@
 | --- | --- | --- |
 | [01-architecture.md](./01-architecture.md) | 基线核对、技术选型、13 条 ADR、分层架构、部署拓扑、关键流程、非功能指标 | 全员 |
 | [02-modules.md](./02-modules.md) | 后端 12 模块职责与依赖矩阵、前后端目录结构、旧新模块映射、落位决策树 | 前后端工程师 |
-| [03-api-contract.md](./03-api-contract.md) | 传输约定、鉴权、错误码、分页、权限标识与清单、114 个路径的端点清单、C1–C6 结论、联调差异裁决、WS 协议、变更流程 | 前后端工程师 |
-| [openapi.yaml](./openapi.yaml) | OpenAPI 3.1 机器可读契约（138 个 operation，每个带 `x-permission`） | 工具链 / 前端类型生成 |
-| [04-data-model.md](./04-data-model.md) | 数据规范、ER 图、20 张表职责、索引与演进、Flyway 策略 | 后端工程师 |
-| [schema.sql](./schema.sql) | V1 建库脚本 + 最小可运行种子（管理员、菜单、字典、配置；不含任务表） | 后端工程师 |
+| [03-api-contract.md](./03-api-contract.md) | 传输约定、鉴权、错误码、分页、权限标识与清单、109 个路径的端点清单、C1–C6 结论、联调差异裁决、WS 协议、变更流程 | 前后端工程师 |
+| [openapi.yaml](./openapi.yaml) | OpenAPI 3.1 机器可读契约（131 个 operation，每个带 `x-permission`） | 工具链 / 前端类型生成 |
+| [04-data-model.md](./04-data-model.md) | 数据规范、ER 图、20 张表职责、索引与演进、Flyway 策略、旧主题迁移 | 后端工程师 |
+| [schema.sql](./schema.sql) | V1 建库脚本 + 最小可运行种子（管理员、菜单、字典、配置；不含任务表；`sys_app_version` 保留未启用） | 后端工程师 |
+| [etl/legacy-user-theme-v1.0.5.sql](./etl/legacy-user-theme-v1.0.5.sql) | 旧 `sys_user.theme` 一次性迁移到 `sys_setting.user_theme:{userId}`（幂等，可独立执行） | 后端 / DBA |
 | [05-delivery-plan.md](./05-delivery-plan.md) | P0–P4 阶段、里程碑、门禁、协作机制、风险与 DoD | 全员 / 项目管理 |
 
 ## 核心决策摘要
@@ -58,26 +59,34 @@
 | C2 | 权限变更后 `POST /auth/reload`（原型 `system/auth/reloadData`）重新装配会话并返回最新 `AuthProfile`；不登出、不换 token |
 | C3 | 新增 `GET /dashboard/summary` 聚合工作台指标，替代 4 个接口拼装；`recentLogins` 受 `system:log:read` 控制 |
 | C4 | 公告支持定时发布：`status=3` + `scheduledPublishTime`，内部调度每 60 秒条件更新，幂等 |
-| C5 | 权限标识补齐并冻结：MVP 51 + P1 App 版本 5 = 56 个；动作词表 kebab-case（`reset-password`、`force-logout`…） |
+| C5 | 权限标识补齐并冻结：全量 51 个（MVP，system 46 + monitor 5）；App 版本 5 个自 v1.0.5 起移出本期；动作词表 kebab-case（`reset-password`、`force-logout`…） |
 | C6 | 普通上传 ≤100MB；分片 5MB（1–20MB 可配）、单文件 ≤2GB；签名 URL 默认 1h、最大 30 天；预览短链 600s |
 
 ## 冻结结论
 
-- **v1.0.0 于 2026-12-27 冻结**；**v1.0.1 / v1.0.2 / v1.0.3 / v1.0.4（2026-12-28）为联调校准与收口补丁**，只做兼容性增补、澄清与语义收敛，未删除/改名任何 REST 端点，冻结语义不变。
-- C1–C6 已全部收口（见上表）：写接口 perms 鉴权、reload 返回最新 AuthProfile、工作台聚合、公告定时发布、56 个权限标识、附件分片与签名有效期。
+- **v1.0.0 于 2026-12-27 冻结**；**v1.0.1 / v1.0.2 / v1.0.3 / v1.0.4 / v1.0.5（2026-12-28）为联调校准与范围校正补丁**。前四版只做兼容性增补、澄清与语义收敛；**v1.0.5 含一次经确认的删除**（App 版本域），其余端点/字段不变。
+- C1–C6 已全部收口（见上表）：写接口 perms 鉴权、reload 返回最新 AuthProfile、工作台聚合、公告定时发布、51 个权限标识、附件分片与签名有效期。
 - v1.0.1 校准 9 项：profile 增补 theme、会话角色改 ProfileRole、CORS 白名单可配（90/9090）、分页上限错误说明、字典直改库不失效、验证码 data URI 与 SLIDER、once-token 仅 GET。
 - v1.0.2 校准 6 项：WS 地址对齐 `/api/v1/ws` 与代理 Upgrade 要求、确认 theme/日志类型/导入结果结构、`region` 允许 null、附件当前仅 local（s3 留 P3）、P1 实现状态改为已完成。
 - v1.0.3 收口 6 项：公告撤回后可重发并冻结状态机（1016）、`AuthProfile.roles` 固定 `ProfileRole` 并删 `menuIds`、`pageSize>100` 返回 400 + 字段级错误、主题统一 `user_theme:{userId}` + `{mode,colorPrimary}` 并兼容旧结构、强退仅删选中会话且无其他会话才 `FORCE_LOGOUT`+4002、`/monitor/job` 为外部 snail-job 外链且 WS 不补发历史消息。
 - v1.0.4 最终对齐实现 4 项（无端点/字段变更）：已发布公告编辑/删除统一 **1016**（1023 废止）、发布/撤回同态重复调用 **200 幂等**、字段级错误位于 **`data` 本身** `[{field,message}]`（非 `data.errors`）、**主题旧键归一化由后端保证**（冒烟含旧键迁移）。
+- v1.0.5 范围校正 4 项：字典刷新缓存改用独立权限 `system:dict:reload`（编辑仍 `system:dict:update`）、App 版本移出本期（删 5 个路径/7 个 operation/5 个权限，表保留未启用）、补充旧 `sys_user.theme` → `user_theme:{userId}` 一次性 ETL、明确各仓契约快照以本目录 v1.0.5 为权威。
 - 定时任务管理保持 snail-job 外链，不建任务表、不提供任务端点；平台内部仅保留公告发布与日志清理的轻量定时。
-- 移动端 `/app/**`、数据级（部门）权限、旧库数据迁移**不纳入 v1.x**，仅保留扩展点，待确认后另行升版。
+- 移动端 `/app/**`、数据级（部门）权限、旧库整体迁移**不纳入 v1.x**，仅保留扩展点；其中用户主题迁移脚本已提供，可直接执行。
 
 ## 契约状态
 
-- **v1.0.4（2026-12-28）**：`openapi.yaml` 通过 `openapi-spec-validator` 校验，114 个路径 / 138 个 operation / 56 个权限标识，引用全部可解析；REST 端点数与 v1.0.0 一致；`x-notice-state-machine` 增补 `idempotent` 并把 `publishedReadonly` 归并为 1016。
-- P1 端点（dashboard/公告/附件/日志/监控/导入导出）已全部交付，03 文档 1.3 状态为已完成。
+- **v1.0.5（2026-12-28）**：`openapi.yaml` 通过 `openapi-spec-validator` 校验，109 个路径 / 131 个 operation / 51 个权限标识，引用全部可解析；相较 v1.0.4 删除 App 版本 5 个路径（7 个 operation）与 5 个权限，新增字典刷新独立权限说明、`x-legacy-migration` 主题迁移扩展。
+- P1 端点（dashboard/公告/附件/日志/监控/导入导出）已全部交付，03 文档 1.3 状态为已完成；App 版本移出本期，不属于待实现项。
 - 冻结后新增字段可先上；破坏性变更（删字段、改类型、改路径、改权限标识）走 03 文档第 11 节流程。
 - 每个 operation 的 `x-permission` 即权限标识；`anonymous` 为免登录，`authenticated` 为仅需登录。
+
+### 契约快照与权威版本
+
+- **权威版本：本目录 `/home/trae/lihua-next/architecture/`（v1.0.5）**，含 `openapi.yaml`、`schema.sql` 与 ETL 脚本；共享给前后端任务时以该目录为准。
+- 各仓库内的副本（`lihua-next/backend/docs/architecture/`、`lihua-next/web/openapi.yaml`）是**历史快照**，可能停留在 1.0.0/1.0.3，缺少 v1.0.4/v1.0.5 修正。
+- 联调或执行 `npm run gen:api` 前，必须用本目录 v1.0.5 覆盖仓库副本，或删除仓库副本并直接指向共享目录；禁止依据过期副本生成类型或评审契约。
+- 仓库副本的更新时间应写入各自 README；发现版本不一致时，以本目录 `info.version` 为准并同步，不得反向修改本目录。
 
 ## 上手顺序
 
@@ -87,5 +96,5 @@
 
 ## 约定
 
-- 本目录是架构产出，不含业务实现代码；`schema.sql` 与 `openapi.yaml` 属于契约/数据基线，随实现迁入后端仓的 `deploy/db/` 与 `docs/`。
+- 本目录是架构产出，不含业务实现代码；`schema.sql` 与 `openapi.yaml` 属于契约/数据基线。后端仓 `deploy/db/`、`docs/architecture/` 与前端仓 `openapi.yaml` 只能作为**已同步的副本**，版本必须与 v1.0.5 一致。
 - 文档与契约不一致时，以 `openapi.yaml` 与 03 文档为准；表结构以 `schema.sql` 为准。

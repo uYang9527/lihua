@@ -1,7 +1,7 @@
 # 04 数据模型与建库方案
 
 > 权威 DDL：[schema.sql](./schema.sql)（MySQL 8.0+，单库 `lihua_next`）
-> 文档状态：v1.0.4（2026-12-28 联调收口最终版，无表结构变更）
+> 文档状态：v1.0.5（2026-12-28 范围校正，无表结构变更；新增旧主题迁移脚本）
 > 本文说明设计规范、表职责、索引与演进策略；字段级定义以 DDL 为准。
 
 ## 1. 设计规范
@@ -67,7 +67,7 @@ erDiagram
 | 17 | `sys_login_log` | 登录审计 | `idx_login_time`、`idx_username` |
 | 18 | `sys_operate_log` | 操作审计（含 traceId、耗时） | `idx_create_time`、`idx_username`、`idx_trace_id` |
 | 19 | `sys_view_tab` | 多标签固定/收藏 | PK(`user_id`,`menu_id`) |
-| 20 | `sys_app_version` | App 版本发布（P1） | `uk_platform_version` |
+| 20 | `sys_app_version` | App 版本（v1.0.5 起未启用，后续扩展） | `uk_platform_version` |
 
 > 定时任务管理沿用 snail-job，**不建 `sys_job` / `sys_job_log`**；公告到点发布与日志清理属于平台内部定时，无独立表。
 
@@ -106,11 +106,27 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 ### 4.4 配置
 
 - `sys_setting` 是 key-value + JSON：`CaptchaSetting`、`DefaultPasswordSetting`、`SignUpSetting`、`GrayModelSetting`、`SameAccountLoginSetting`、`IntervalUpdatePasswordSetting`、`RestrictAccessIpSetting`；`group_code`（`auth` / `security` / `system`）支撑 P1 设置分组页，无需再改表。
-- 用户主题复用该表：`setting_key = user_theme:{userId}`，`value_json` 为主题对象 `{mode,colorPrimary}`（`mode` 为 `light|dark|system`，`colorPrimary` 为主色 hex）；读取时兼容旧结构 `{dark,primaryColor}`（`dark:true→mode=dark`、`primaryColor→colorPrimary`）并在服务端归一化后返回，写入只写新结构，旧数据无需迁移；归一化由后端保证（冒烟覆盖旧键迁移），前端不写旧键分支。`GET /profile` 读取后随会话返回（`AuthProfile.theme`），前端无需再单独请求。
+- 用户主题复用该表：`setting_key = user_theme:{userId}`，`value_json` 为主题对象 `{mode,colorPrimary}`（`mode` 为 `light|dark|system`，`colorPrimary` 为 CSS 颜色值：优先 hex，兼容旧 `rgb()`）；读取时兼容旧结构 `{dark,primaryColor}`（`dark:true→mode=dark`、`primaryColor→colorPrimary`）并在服务端归一化后返回，写入只写新结构。`GET /profile` 读取后随会话返回（`AuthProfile.theme`），前端无需再单独请求。
+- 旧库主题迁移：旧系统把全量外观 JSON 存在 `sys_user.theme`（`varchar(4000)`，无独立配置行），与新结构不同，需一次性 ETL（见 4.4.1）；旧库迁移整体仍属扩展点，但该脚本可直接执行。
 - 读取路径：本地 Caffeine（TTL 5 分钟）→ Redis → DB；保存后主动失效并广播（多实例经 Redis pub/sub）。
 - 公开开关只暴露 `captchaEnabled`、`signUpEnabled`、`grayMode` 与验证码类型，不泄露 IP 白名单、默认密码等敏感配置。
 
-### 4.5 公告与已读
+### 4.4.1 旧主题迁移（v1.0.5 一次性 ETL）
+
+旧系统没有独立的主题配置行，而是把整份外观 JSON 存在 `sys_user.theme`（`varchar(4000)`，由前端 `serializeThemeState` 生成）。新系统只需要 `{mode,colorPrimary}`，迁移规则如下：
+
+| 新字段 | 旧来源 | 规则 |
+| --- | --- | --- |
+| `mode` | `$.themeMode` → `$.mode` → `$.isDarkTheme` | 依次取值；`auto`→`system`；都缺失时默认 `light`（旧前端序列化会剔除 `themeMode/isDarkTheme`，多数旧数据属于此情况） |
+| `colorPrimary` | `$.colorPrimary` → `$.themeConfig.token.colorPrimary` → `#1677ff` | 原值保留（可能是 `rgb(22, 119, 255)`，前端 CSS 变量可直接使用） |
+| 其他外观项 | `layoutType`/`borderRadius`/`groundGlass`/`siderTheme` 等 | **不迁移**，新系统无对应字段 |
+
+- 脚本：[etl/legacy-user-theme-v1.0.5.sql](./etl/legacy-user-theme-v1.0.5.sql)，MySQL 8.0.19+，按 `setting_key` 幂等写入（`ON DUPLICATE KEY UPDATE`），可重复执行。
+- 前置：把旧 `sys_user` 导入当前库并命名 `legacy_sys_user`（脚本头部给了 `CREATE TABLE ... AS SELECT` 示例），或把脚本中的表名替换为 `旧库.sys_user`。
+- 执行顺序：备份 `sys_setting` → 运行预检 `SELECT` → 执行 `INSERT ... SELECT` → 校验 `migrated_total` → `COMMIT`；异常 `ROLLBACK` 或按脚本末尾 `remark` 回滚。
+- 迁移后：后端读取 `user_theme:{userId}` 返回新结构，未迁移用户返回默认主题；旧键 `UserTheme:{userId}` 的兼容逻辑保留，不冲突。
+
+
 
 - 受众模型由旧版单一 `user_scope` 升级为 `sys_notice_target`：`target_type` 0 全员（不写行）、1 部门、2 角色、3 用户；发布时展开为 `sys_user_notice` 行（或查询时按受众实时计算，二选一，建议发布时物化，避免每次查询多表 union）。
 - `sys_user_notice` 主键 `(user_id, notice_id)` 天然去重；`read_flag`/`star_flag` 用 `tinyint`。
@@ -160,4 +176,4 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 - 预估规模：用户 ≤ 1 万、部门 ≤ 2 千、菜单 ≤ 1 千、日志 ≤ 500 万/年、附件元数据 ≤ 100 万。单库单表足够，**不做分库分表**。
 - 索引原则：等值查询列建普通索引，列表页固定按 `create_time` 倒序；不给低选择性的 `status` 单独建索引（组合索引前缀才建）。
 - 扩展点：`sys_role.data_scope`（数据权限）、`sys_notice_target`（受众扩展）、`sys_attachment.storage_type`（新存储）、日志分区（按时间）。不预留 `tenant_id`，多租户不在本期范围。
-- 旧库迁移：不在本期范围。若需导入旧数据，单独做一次性 ETL：`'0'/'1'` → `0/1`、`char` 状态 → `tinyint`、`sys_user_dept` 补齐默认部门、公告按旧 `user_scope` 回填 `sys_notice_target`。
+- 旧库迁移：整体不在本期范围。若需导入旧数据，单独做一次性 ETL：`'0'/'1'` → `0/1`、`char` 状态 → `tinyint`、`sys_user_dept` 补齐默认部门、公告按旧 `user_scope` 回填 `sys_notice_target`；用户主题可直接使用 [etl/legacy-user-theme-v1.0.5.sql](./etl/legacy-user-theme-v1.0.5.sql)。
