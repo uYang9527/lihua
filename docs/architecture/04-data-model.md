@@ -1,7 +1,7 @@
 # 04 数据模型与建库方案
 
 > 权威 DDL：[schema.sql](./schema.sql)（MySQL 8.0+，单库 `lihua_next`）
-> 文档状态：v1.0.3（2026-12-28 联调遗留收口，无表结构变更）
+> 文档状态：v1.0.4（2026-12-28 联调收口最终版，无表结构变更）
 > 本文说明设计规范、表职责、索引与演进策略；字段级定义以 DDL 为准。
 
 ## 1. 设计规范
@@ -106,7 +106,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 ### 4.4 配置
 
 - `sys_setting` 是 key-value + JSON：`CaptchaSetting`、`DefaultPasswordSetting`、`SignUpSetting`、`GrayModelSetting`、`SameAccountLoginSetting`、`IntervalUpdatePasswordSetting`、`RestrictAccessIpSetting`；`group_code`（`auth` / `security` / `system`）支撑 P1 设置分组页，无需再改表。
-- 用户主题复用该表：`setting_key = user_theme:{userId}`，`value_json` 为主题对象 `{mode,colorPrimary}`（`mode` 为 `light|dark|system`，`colorPrimary` 为主色 hex）；读取时兼容旧结构 `{dark,primaryColor}`（`dark:true→mode=dark`、`primaryColor→colorPrimary`）并在服务端归一化后返回，写入只写新结构，旧数据无需迁移；`GET /profile` 读取后随会话返回（`AuthProfile.theme`），前端无需再单独请求。
+- 用户主题复用该表：`setting_key = user_theme:{userId}`，`value_json` 为主题对象 `{mode,colorPrimary}`（`mode` 为 `light|dark|system`，`colorPrimary` 为主色 hex）；读取时兼容旧结构 `{dark,primaryColor}`（`dark:true→mode=dark`、`primaryColor→colorPrimary`）并在服务端归一化后返回，写入只写新结构，旧数据无需迁移；归一化由后端保证（冒烟覆盖旧键迁移），前端不写旧键分支。`GET /profile` 读取后随会话返回（`AuthProfile.theme`），前端无需再单独请求。
 - 读取路径：本地 Caffeine（TTL 5 分钟）→ Redis → DB；保存后主动失效并广播（多实例经 Redis pub/sub）。
 - 公开开关只暴露 `captchaEnabled`、`signUpEnabled`、`grayMode` 与验证码类型，不泄露 IP 白名单、默认密码等敏感配置。
 
@@ -115,7 +115,7 @@ WHERE ur.user_id = ? AND m.perms IS NOT NULL AND m.perms <> '';
 - 受众模型由旧版单一 `user_scope` 升级为 `sys_notice_target`：`target_type` 0 全员（不写行）、1 部门、2 角色、3 用户；发布时展开为 `sys_user_notice` 行（或查询时按受众实时计算，二选一，建议发布时物化，避免每次查询多表 union）。
 - `sys_user_notice` 主键 `(user_id, notice_id)` 天然去重；`read_flag`/`star_flag` 用 `tinyint`。
 - 撤回只改 `sys_notice.status`，已读记录保留；收件箱查询始终带 `status = 1`。
-- 状态机：`0 草稿 / 1 已发布 / 2 已撤回 / 3 待发布`；`0/2/3 → 1` 允许发布或重发，`1 → 2` 撤回，`0/2 → 3` 定时；已发布编辑/删除返回 1023（须先撤回），非法迁移返回 1016。撤回后重发更新 `release_time`、保留已读记录并重新推送 WS `NOTICE`。
+- 状态机：`0 草稿 / 1 已发布 / 2 已撤回 / 3 待发布`；`0/2/3 → 1` 允许发布或重发，`1 → 2` 撤回，`0/2 → 3` 定时；已发布编辑/删除返回 `1016`（须先撤回），撤回草稿/待发布返回 `1016`；已是发布态再次发布、已撤回态再次撤回为 200 幂等空操作。撤回后重发更新 `release_time`、保留已读记录并重新推送 WS `NOTICE`。
 - 定时发布：`scheduled_publish_time` + `status = 3 待发布`；平台内部调度每 60 秒执行 `UPDATE ... SET status = 1, release_time = NOW(3) WHERE status = 3 AND scheduled_publish_time <= NOW(3)`，条件更新天然幂等，多实例不会重复发布。
 
 ### 4.6 附件

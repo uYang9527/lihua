@@ -1,4 +1,4 @@
-# LiHua Next 架构方案（v1.0.3 收口版）
+# LiHua Next 架构方案（v1.0.4 联调收口最终版）
 
 新一代后台管理系统（RBAC + 平台能力 + 监控运维）的架构设计文档集。参考 `lihua`（Spring Boot 单体）与 `lihua-web`（Vue3 管理端）两个仓库的**实际能力**重建，不是照搬：保留验证过的技术栈，重做权限模型、接口契约、类型链路与定时能力边界。
 
@@ -63,17 +63,18 @@
 
 ## 冻结结论
 
-- **v1.0.0 于 2026-12-27 冻结**；**v1.0.1 / v1.0.2 / v1.0.3（2026-12-28）为联调校准与遗留收口补丁**，只做兼容性增补、澄清与语义收敛，未删除/改名任何 REST 端点，冻结语义不变。
+- **v1.0.0 于 2026-12-27 冻结**；**v1.0.1 / v1.0.2 / v1.0.3 / v1.0.4（2026-12-28）为联调校准与收口补丁**，只做兼容性增补、澄清与语义收敛，未删除/改名任何 REST 端点，冻结语义不变。
 - C1–C6 已全部收口（见上表）：写接口 perms 鉴权、reload 返回最新 AuthProfile、工作台聚合、公告定时发布、56 个权限标识、附件分片与签名有效期。
 - v1.0.1 校准 9 项：profile 增补 theme、会话角色改 ProfileRole、CORS 白名单可配（90/9090）、分页上限错误说明、字典直改库不失效、验证码 data URI 与 SLIDER、once-token 仅 GET。
 - v1.0.2 校准 6 项：WS 地址对齐 `/api/v1/ws` 与代理 Upgrade 要求、确认 theme/日志类型/导入结果结构、`region` 允许 null、附件当前仅 local（s3 留 P3）、P1 实现状态改为已完成。
-- v1.0.3 收口 6 项：公告撤回后可重发并冻结状态机（1023/1016）、`AuthProfile.roles` 固定 `ProfileRole` 并删 `menuIds`、`pageSize>100` 返回 400 + 字段级 `errors`、主题统一 `user_theme:{userId}` + `{mode,colorPrimary}` 并兼容旧结构、强退仅删选中会话且无其他会话才 `FORCE_LOGOUT`+4002、`/monitor/job` 为外部 snail-job 外链且 WS 不补发历史消息。
+- v1.0.3 收口 6 项：公告撤回后可重发并冻结状态机（1016）、`AuthProfile.roles` 固定 `ProfileRole` 并删 `menuIds`、`pageSize>100` 返回 400 + 字段级错误、主题统一 `user_theme:{userId}` + `{mode,colorPrimary}` 并兼容旧结构、强退仅删选中会话且无其他会话才 `FORCE_LOGOUT`+4002、`/monitor/job` 为外部 snail-job 外链且 WS 不补发历史消息。
+- v1.0.4 最终对齐实现 4 项（无端点/字段变更）：已发布公告编辑/删除统一 **1016**（1023 废止）、发布/撤回同态重复调用 **200 幂等**、字段级错误位于 **`data` 本身** `[{field,message}]`（非 `data.errors`）、**主题旧键归一化由后端保证**（冒烟含旧键迁移）。
 - 定时任务管理保持 snail-job 外链，不建任务表、不提供任务端点；平台内部仅保留公告发布与日志清理的轻量定时。
 - 移动端 `/app/**`、数据级（部门）权限、旧库数据迁移**不纳入 v1.x**，仅保留扩展点，待确认后另行升版。
 
 ## 契约状态
 
-- **v1.0.3（2026-12-28）**：`openapi.yaml` 通过 `openapi-spec-validator` 校验，114 个路径 / 138 个 operation / 56 个权限标识，引用全部可解析；REST 端点数与 v1.0.0 一致，新增 `x-notice-state-machine` 扩展并扩充 `x-websocket`（重连/强退语义）。
+- **v1.0.4（2026-12-28）**：`openapi.yaml` 通过 `openapi-spec-validator` 校验，114 个路径 / 138 个 operation / 56 个权限标识，引用全部可解析；REST 端点数与 v1.0.0 一致；`x-notice-state-machine` 增补 `idempotent` 并把 `publishedReadonly` 归并为 1016。
 - P1 端点（dashboard/公告/附件/日志/监控/导入导出）已全部交付，03 文档 1.3 状态为已完成。
 - 冻结后新增字段可先上；破坏性变更（删字段、改类型、改路径、改权限标识）走 03 文档第 11 节流程。
 - 每个 operation 的 `x-permission` 即权限标识；`anonymous` 为免登录，`authenticated` 为仅需登录。

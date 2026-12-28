@@ -197,7 +197,7 @@ lihua-web/
 约定：
 
 - `src/api/generated/schema.d.ts` 由 `npm run gen:api` 生成，**禁止手改**；业务 api 文件从 `components['schemas']` 取类型。
-- 页面不写 `if (code === 401)`，统一由 `request.ts` 的 `normalizeError()` 处理。
+- 页面不写 `if (code === 401)`，统一由 `request.ts` 的 `normalizeError()` 处理；校验失败时 `data` 本身是 `[{field,message}]`，由 `normalizeError()` 转成表单字段提示（兼容 `data.errors` 兜底）。
 - 权限判断只用 `v-perm` / `usePermission().has()`，权限字符串必须与后端 `@PreAuthorize` 完全一致（见 03 文档第 6 节）。
 - 每个域一个 api 文件、一个 views 目录；跨域组合逻辑放 `composables`，不新建「万能 api」。
 - `theme` store 以 `GET /profile` 返回的 `theme`（`{mode,colorPrimary}`）初始化；`PUT /profile/theme` 只负责持久化，不再单独查询主题；旧值 `{dark,primaryColor}` 由服务端归一化，前端不写兼容分支。
